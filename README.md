@@ -22,7 +22,7 @@
 │  │  └─ StudentScore.Api/             # 控制器、统一响应、异常中间件、Hub、依赖注入
 │  └─ tests/
 │     ├─ StudentScore.Domain.Tests/       # 54 个领域单元测试
-│     └─ StudentScore.Application.Tests/  # 18 个应用服务单元测试
+│     └─ StudentScore.Application.Tests/  # 63 个应用服务单元测试
 ├─ database/
 │  ├─ 01_create_database.sql           # 建库建表、索引、外键、扩展属性
 │  ├─ 02_init_data.sql                 # 演示数据（4 专业 / 7 课程 / 120 学生 / 626 条选课）
@@ -111,10 +111,10 @@ cd backend
 dotnet test StudentScore.slnx
 ```
 
-当前共 72 个单元测试全部通过：
+当前共 117 个单元测试全部通过（2026-12-18 实跑，`docs/验证记录/单元测试运行记录.txt`）：
 
-- `StudentScore.Domain.Tests`（54 个）：GPA 计算口径、成绩区间与绩点换算、编号生成规则（含 JS 安全整数约束）
-- `StudentScore.Application.Tests`（18 个）：登录认证、停用/无角色拦截、修改密码规则、分页参数纠正
+- `StudentScore.Domain.Tests`（54 个）：GPA 计算口径、成绩区间与绩点换算、编号生成规则（含 JS 安全整数约束）、学业状态判定
+- `StudentScore.Application.Tests`（63 个）：登录认证（9）、分页参数（9）、课表服务（23）、花名册服务（8）、课程统计（7）、学业画像（7）
 
 接口联调另验证了：登录与角色越权（401/403）、成绩录入、成绩单导出（docx 2088 B / xlsx 3058 B）、
 SignalR 握手与消息投递（教师保存成绩 → 学生端收到 `scorePublished`）。

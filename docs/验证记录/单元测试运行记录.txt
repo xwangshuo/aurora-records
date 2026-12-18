@@ -1,0 +1,14 @@
+  正在确定要还原的项目…
+  所有项目均是最新的，无法还原。
+  StudentScore.Domain -> D:\DATA\日常学习\复杂信息系统开发（AI开发）\最终开发\backend\src\StudentScore.Domain\bin\Debug\net10.0\StudentScore.Domain.dll
+  StudentScore.Application -> D:\DATA\日常学习\复杂信息系统开发（AI开发）\最终开发\backend\src\StudentScore.Application\bin\Debug\net10.0\StudentScore.Application.dll
+  StudentScore.Domain.Tests -> D:\DATA\日常学习\复杂信息系统开发（AI开发）\最终开发\backend\tests\StudentScore.Domain.Tests\bin\Debug\net10.0\StudentScore.Domain.Tests.dll
+D:\DATA\日常学习\复杂信息系统开发（AI开发）\最终开发\backend\tests\StudentScore.Domain.Tests\bin\Debug\net10.0\StudentScore.Domain.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+  StudentScore.Application.Tests -> D:\DATA\日常学习\复杂信息系统开发（AI开发）\最终开发\backend\tests\StudentScore.Application.Tests\bin\Debug\net10.0\StudentScore.Application.Tests.dll
+D:\DATA\日常学习\复杂信息系统开发（AI开发）\最终开发\backend\tests\StudentScore.Application.Tests\bin\Debug\net10.0\StudentScore.Application.Tests.dll (.NETCoreApp,Version=v10.0)的测试运行
+总共 1 个测试文件与指定模式相匹配。
+总共 1 个测试文件与指定模式相匹配。
+
+已通过! - 失败:     0，通过:    54，已跳过:     0，总计:    54，持续时间: 55 ms - StudentScore.Domain.Tests.dll (net10.0)
+
+已通过! - 失败:     0，通过:    63，已跳过:     0，总计:    63，持续时间: 68 ms - StudentScore.Application.Tests.dll (net10.0)
