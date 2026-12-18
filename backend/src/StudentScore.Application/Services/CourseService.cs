@@ -46,6 +46,7 @@ public sealed class CourseService(ICourseRepository courses)
             CourseName = name,
             Hours = request.Hours,
             Credit = request.Credit,
+            Capacity = request.Capacity,
         });
         return courseId;
     }
@@ -58,6 +59,7 @@ public sealed class CourseService(ICourseRepository courses)
         course.CourseName = request.CourseName.Trim();
         course.Hours = request.Hours;
         course.Credit = request.Credit;
+        course.Capacity = request.Capacity;
         await courses.UpdateAsync(course);
     }
 
@@ -82,5 +84,6 @@ public sealed class CourseService(ICourseRepository courses)
         CourseName = course.CourseName,
         Hours = course.Hours,
         Credit = course.Credit,
+        Capacity = course.Capacity,
     };
 }

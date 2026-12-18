@@ -15,9 +15,15 @@ public sealed class NotificationHub : Hub
     {
         var user = Context.User;
 
-        if (user?.FindFirst("role")?.Value == RoleNames.Student)
+        var role = user?.FindFirst("role")?.Value;
+        if (!string.IsNullOrWhiteSpace(role))
         {
-            var sno = user.FindFirst("sno")?.Value;
+            await Groups.AddToGroupAsync(Context.ConnectionId, RoleGroup(role));
+        }
+
+        if (role == RoleNames.Student)
+        {
+            var sno = user!.FindFirst("sno")?.Value;
             if (!string.IsNullOrWhiteSpace(sno))
             {
                 await Groups.AddToGroupAsync(Context.ConnectionId, StudentGroup(sno));
@@ -28,4 +34,7 @@ public sealed class NotificationHub : Hub
     }
 
     public static string StudentGroup(string sno) => $"student:{sno}";
+
+    /// <summary>按角色划分的分组名，用于定向公告推送。</summary>
+    public static string RoleGroup(string role) => $"role:{role}";
 }

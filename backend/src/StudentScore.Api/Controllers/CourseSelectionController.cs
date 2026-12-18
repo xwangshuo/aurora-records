@@ -19,6 +19,9 @@ public sealed class CourseSelectionController(CourseSelectionService selections)
     [HttpGet("available")]
     public async Task<ApiResult> Available() => ApiResult.Ok(await selections.GetAvailableCoursesAsync());
 
+    [HttpGet("rules")]
+    public async Task<ApiResult> Rules() => ApiResult.Ok(await selections.GetRulesAsync());
+
     [HttpPost]
     public async Task<ApiResult> Select([FromBody] SelectCourseRequest request)
     {

@@ -22,8 +22,10 @@ public sealed class CourseScheduleRepository(ISqlSugarClient db) : ICourseSchedu
             return [];
         }
 
+        // 显式转为 List<string>：SqlSugar 的 IN 表达式只识别 List/数组，传 HashSet 会被当成单个参数值导致转换异常。
+        var idList = courseIds.ToList();
         return await db.Queryable<CourseSchedule>()
-            .In(schedule => schedule.CourseID, courseIds)
+            .In(schedule => schedule.CourseID, idList)
             .OrderBy(schedule => schedule.Weekday)
             .OrderBy(schedule => schedule.StartSection)
             .ToListAsync();
