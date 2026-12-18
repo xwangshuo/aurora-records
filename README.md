@@ -45,6 +45,30 @@
 
 ## 快速开始
 
+### 0. Windows 一键启动（推荐）
+
+在项目根目录双击 **`一键启动.bat`** 即可。脚本会自动完成以下检查与启动：
+
+1. 检查 .NET 10、Node.js/npm、LocalDB 与 `sqlcmd`；
+2. 首次运行且 `StudentDB` 不存在时，自动执行 `database` 下的三个 SQL 脚本；
+3. 缺少 `frontend/node_modules` 时自动执行 `npm install`；
+4. 分别启动后端 `http://localhost:5000` 和前端 `http://localhost:4000`；
+5. 前端就绪后自动打开浏览器。
+
+已有数据库不会在普通启动时被删除。若需要恢复为初始演示数据，可在 PowerShell 中执行：
+
+```powershell
+.\scripts\start-dev.ps1 -InitDatabase -Force
+```
+
+只检查环境、数据库和端口而不启动服务：
+
+```powershell
+.\scripts\start-dev.ps1 -CheckOnly
+```
+
+停止系统时，关闭标题为“学生成绩系统”的两个 PowerShell 服务窗口即可；启动日志写入 `logs/` 目录。
+
 ### 1. 初始化数据库
 
 要求本机已安装 SQL Server（Express / Developer / LocalDB 均可）。默认连接串使用 LocalDB：
