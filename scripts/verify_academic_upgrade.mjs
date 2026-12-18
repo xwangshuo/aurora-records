@@ -1,4 +1,4 @@
-// 端到端验收脚本：校验“单账号入口 / 真全局搜索 / 公告 / 设置 / 操作日志 / 选课规则”真实浏览器行为
+// 端到端验收脚本：校验“单账号入口 / 顶栏无全局搜索 / 公告 / 设置 / 操作日志 / 学生本人视角 / 选课规则”真实浏览器行为
 //
 // 运行前提：
 //   1. 后端已启动（http://localhost:5000）
@@ -142,13 +142,35 @@ async function singleAccountCheck(page, tag) {
   )
 }
 
-async function searchAndWait(page, keyword) {
+/** v10：顶栏全局搜索已移除——断言无搜索框、无搜索/命令弹窗、Ctrl+K 不再触发任何弹窗 */
+async function checkNoGlobalSearch(page, tag) {
+  const before = await page.evaluate(() => ({
+    searchPill: document.querySelectorAll('.search-pill').length,
+    commandDialog: document.querySelectorAll('.command-dialog, .global-search').length,
+    topbarText: (document.querySelector('.topbar')?.textContent || '').replace(/\s+/g, ' ').trim(),
+    topbarButtons: Array.from(document.querySelectorAll('.topbar button'))
+      .map((b) => (b.textContent || '').replace(/\s+/g, ' ').trim())
+      .filter(Boolean),
+  }))
   await page.keyboard.press('Control+K')
-  const input = page.locator('.command-dialog input, .global-search input, [role="dialog"] input').first()
-  await input.waitFor({ state: 'visible', timeout: 5000 })
-  await input.fill(keyword)
-  await page.waitForTimeout(900)
-  return input
+  await page.waitForTimeout(450)
+  const afterShortcut = await page.evaluate(() => ({
+    commandDialog: document.querySelectorAll('.command-dialog, .global-search').length,
+    visibleDialogs: Array.from(document.querySelectorAll('.el-dialog, .el-overlay')).filter(
+      (el) => el.offsetParent !== null || getComputedStyle(el).display !== 'none',
+    ).length,
+    dialogInputs: document.querySelectorAll('.command-dialog input, .global-search input').length,
+  }))
+  const hasSearchCue = /搜索学生|搜索课程|Ctrl\s*K/i.test(before.topbarText)
+  check(
+    `${tag}：顶栏已无全局搜索框，Ctrl+K 不再弹出搜索/命令面板`,
+    before.searchPill === 0 &&
+      before.commandDialog === 0 &&
+      afterShortcut.commandDialog === 0 &&
+      afterShortcut.dialogInputs === 0 &&
+      !hasSearchCue,
+    JSON.stringify({ before, afterShortcut, hasSearchCue }),
+  )
 }
 
 try {
@@ -159,74 +181,38 @@ try {
   await ap.goto(`${WEB}/#/dashboard`, { waitUntil: 'load' })
   await settle(ap, 900)
   await singleAccountCheck(ap, '管理员端')
+  await checkNoGlobalSearch(ap, '管理员端')
+  await shot(ap, '01-管理员工作台-无顶栏搜索.png')
 
-  // 1. 真全局搜索：学生档案 → Enter 直达学生详情
-  const searchInput = await searchAndWait(ap, '2026001')
-  const searchText1 = await ap.locator('.command-dialog').innerText().catch(() => '').then((t) => t || ap.locator('body').innerText())
-  await shot(ap, '01-管理员全局搜索-学生.png')
-  check(
-    '管理员全局搜索 2026001：返回真实「学生档案」分组结果（非页面快捷入口）',
-    /学生档案/.test(searchText1) && /2026001/.test(searchText1),
-    searchText1.slice(0, 160),
-  )
-  await ap.keyboard.press('Enter')
-  await ap.waitForTimeout(1200)
-  await settle(ap, 700)
-  const urlAfterSearch = ap.url()
-  const detailVisible = await ap.evaluate(() => {
-    const overlays = Array.from(document.querySelectorAll('.el-drawer, .el-dialog'))
-    return overlays.some((el) => el.offsetParent !== null && /2026001|学籍|学生详情/.test(el.textContent || ''))
-  })
-  check(
-    '搜索结果回车直达学生档案并打开该学生详情',
-    urlAfterSearch.includes('/basic/student') && urlAfterSearch.includes('sno=2026001') && detailVisible,
-    `url=${urlAfterSearch} detail=${detailVisible}`,
-  )
-  await shot(ap, '02-搜索直达学生详情.png')
-  await ap.keyboard.press('Escape').catch(() => {})
-  await ap.waitForTimeout(400)
-
-  // 2. 搜索公告 → 点击直达公告详情
-  await ap.goto(`${WEB}/#/dashboard`, { waitUntil: 'load' })
-  await settle(ap, 600)
-  await searchAndWait(ap, '选课')
-  const searchDialogText = await ap.locator('.command-dialog').innerText().catch(() => '')
-  await shot(ap, '03-管理员全局搜索-公告.png')
-  check(
-    '管理员全局搜索「选课」：包含教务公告/课程等真实业务分组',
-    /教务公告/.test(searchDialogText) && /(课程管理|选课安排)/.test(searchDialogText),
-    searchDialogText.slice(0, 180),
-  )
-  // 点击公告分组里的第一条结果
-  const annItem = ap.locator('.command-dialog [role="option"]').filter({ hasText: '选课' }).first()
-  if (await annItem.count()) {
-    await annItem.click()
-  } else {
-    await ap.keyboard.press('Enter')
-  }
-  await ap.waitForTimeout(1200)
-  await settle(ap, 700)
-  const noticeDetailOpen = await ap.evaluate(() => {
-    const dialogs = Array.from(document.querySelectorAll('.el-dialog'))
-    return dialogs.some((el) => el.offsetParent !== null && /选课|教务/.test(el.textContent || '') && el.textContent.length > 40)
-  })
-  check('搜索公告结果 → 公告中心自动打开详情', ap.url().includes('/notice') && noticeDetailOpen, `url=${ap.url()}`)
-  await shot(ap, '04-搜索直达公告详情.png')
-  await ap.keyboard.press('Escape').catch(() => {})
-  await ap.waitForTimeout(400)
-
-  // 3. 公告中心列表
+  // 1. 公告中心列表：口径已同步（不再出现已下线的顶栏全局搜索 / 过时的即时通知承诺）
   await ap.goto(`${WEB}/#/notice`, { waitUntil: 'load' })
   await settle(ap, 900)
   const noticeBody = await ap.locator('body').innerText()
   check(
-    '公告中心展示已发布示例公告（置顶优先）',
-    noticeBody.includes('关于 2026-2027 学年第一学期选课安排的通知') && noticeBody.includes('成绩录入与查询功能说明'),
-    noticeBody.slice(0, 120),
+    '公告中心展示已发布示例公告（置顶优先），升级公告标题已不含全局搜索',
+    noticeBody.includes('关于 2026-2027 学年第一学期选课安排的通知') &&
+      noticeBody.includes('成绩录入与查询功能说明') &&
+      noticeBody.includes('教务系统升级公告：教务设置、操作日志与角色权限上线') &&
+      !noticeBody.includes('全局搜索'),
+    noticeBody.slice(0, 200),
   )
-  await shot(ap, '05-公告中心.png')
+  const annApi = await apiCall('GET', '/api/announcement/list?page=1&pageSize=20', admin.token)
+  const annItems = annApi.json?.data?.items ?? []
+  const ann2 = annItems.find((a) => a.title === '成绩录入与查询功能说明')
+  const ann3 = annItems.find((a) => a.title === '教务系统升级公告：教务设置、操作日志与角色权限上线')
+  check(
+    '公告正文口径已更新：成绩通知改为审核发布后、升级公告去掉全局搜索描述',
+    !!ann2 &&
+      !!ann3 &&
+      String(ann2.content || '').includes('经管理员审核通过（成绩发布）后') &&
+      !String(ann2.content || '').includes('保存后系统会通过站内消息实时通知对应学生') &&
+      String(ann3.content || '').includes('角色权限') &&
+      !String(ann3.content || '').includes('全局搜索'),
+    JSON.stringify({ ann2: String(ann2?.content ?? '').slice(0, 80), ann3: String(ann3?.content ?? '').slice(0, 80) }),
+  )
+  await shot(ap, '02-公告中心-口径已更新.png')
 
-  // 4. 公告管理
+  // 2. 公告管理
   await ap.goto(`${WEB}/#/system/announcement`, { waitUntil: 'load' })
   await settle(ap, 1000)
   const manageBody = await ap.locator('body').innerText()
@@ -235,9 +221,9 @@ try {
     manageBody.includes('公告管理') && manageBody.includes('新建公告') && manageBody.includes('关于 2026-2027 学年第一学期选课安排的通知'),
     manageBody.slice(0, 120),
   )
-  await shot(ap, '06-公告管理.png')
+  await shot(ap, '03-公告管理.png')
 
-  // 5. 教务设置
+  // 3. 教务设置
   await ap.goto(`${WEB}/#/system/settings`, { waitUntil: 'load' })
   await settle(ap, 900)
   const settingsTerm = await ap.locator('input').first().inputValue().catch(() => '')
@@ -247,9 +233,9 @@ try {
     settingsTerm.includes('2026-2027') && settingsBody.includes('选课') && settingsBody.includes('保存'),
     `term=${settingsTerm}`,
   )
-  await shot(ap, '07-教务设置.png')
+  await shot(ap, '04-教务设置.png')
 
-  // 6. 操作日志
+  // 4. 操作日志
   await ap.goto(`${WEB}/#/system/audit`, { waitUntil: 'load' })
   await settle(ap, 1000)
   const auditBody = await ap.locator('body').innerText()
@@ -258,22 +244,66 @@ try {
     auditBody.includes('操作日志') && (auditBody.includes('用户登录') || auditBody.includes('发布公告') || auditBody.includes('保存教务设置')),
     auditBody.slice(0, 160),
   )
-  await shot(ap, '08-操作日志.png')
+  await shot(ap, '05-操作日志.png')
 
-  // 7. 课程管理容量列
+  // 5. 课程管理容量列
   await ap.goto(`${WEB}/#/basic/course`, { waitUntil: 'load' })
   await settle(ap, 900)
   const courseBody = await ap.locator('body').innerText()
   check('课程管理展示容量（不限/上限）', courseBody.includes('容量') && courseBody.includes('不限'), courseBody.slice(0, 120))
-  await shot(ap, '09-课程管理-容量.png')
+  await shot(ap, '06-课程管理-容量.png')
+
+  // 6. 管理员查看学生画像（保留专业排名）
+  await ap.goto(`${WEB}/#/basic/student`, { waitUntil: 'load' })
+  await settle(ap, 1100)
+  const stuRow = ap.locator('.el-table__row').filter({ hasText: '2026001' }).first()
+  if (await stuRow.count()) {
+    await stuRow.locator('button:has-text("画像"), button:has-text("档案"), a:has-text("画像")').first().click().catch(() => {})
+    await ap.waitForTimeout(1200)
+    await settle(ap, 500)
+  }
+  const adminProfileText = await ap.locator('.el-drawer:visible, .el-dialog:visible').first().innerText().catch(() => '')
+  check(
+    '管理员学生档案抽屉保留专业排名（含专业排名文案与排名数值）',
+    /专业排名/.test(adminProfileText) && /(第?\s*\d+\s*名|#\s*\d+|\d+\s*\/\s*\d+)/.test(adminProfileText),
+    adminProfileText.slice(0, 220),
+  )
+  await shot(ap, '07-管理员-学生画像-保留专业排名.png')
+  await ap.keyboard.press('Escape').catch(() => {})
+  await ap.waitForTimeout(400)
 
   /* ===================== 学生 ===================== */
   const student = await openRole('2026001', '2026001@123', 'student')
   const sp = student.page
 
   await sp.goto(`${WEB}/#/dashboard`, { waitUntil: 'load' })
-  await settle(sp, 900)
+  await settle(sp, 1000)
   await singleAccountCheck(sp, '学生端')
+  await checkNoGlobalSearch(sp, '学生端')
+  const sDash = (await sp.locator('body').innerText()).replace(/\s+/g, ' ')
+  check(
+    '学生工作台仅展示本人数据：不出现「专业排名」「共 30 人」，展示「已通过课程」与「平均分」',
+    !sDash.includes('专业排名') &&
+      !/共\s*30\s*人/.test(sDash) &&
+      sDash.includes('已通过课程') &&
+      sDash.includes('平均分'),
+    sDash.slice(0, 260),
+  )
+  await shot(sp, '08-学生工作台-仅本人数据.png')
+
+  await sp.goto(`${WEB}/#/score/transcript`, { waitUntil: 'load' })
+  await settle(sp, 1100)
+  const sTranscript = (await sp.locator('body').innerText()).replace(/\s+/g, ' ')
+  check(
+    '学生成绩单仅展示本人数据：不出现「专业排名」「共 30 人」「#24」，展示学业状态与本人平均分',
+    !sTranscript.includes('专业排名') &&
+      !/共\s*30\s*人/.test(sTranscript) &&
+      !/#\s*24\b/.test(sTranscript) &&
+      sTranscript.includes('学业状态') &&
+      sTranscript.includes('本人平均分'),
+    sTranscript.slice(0, 260),
+  )
+  await shot(sp, '09-学生成绩单-无排名.png')
 
   await sp.goto(`${WEB}/#/training/selection`, { waitUntil: 'load' })
   await settle(sp, 1100)
@@ -285,17 +315,17 @@ try {
   )
   await shot(sp, '10-学生选课中心-规则与容量.png')
 
-  await sp.goto(`${WEB}/#/dashboard`, { waitUntil: 'load' })
-  await settle(sp, 700)
-  await searchAndWait(sp, '数据')
-  const stuSearchText = await sp.locator('.command-dialog').innerText().catch(() => '')
-  await shot(sp, '11-学生全局搜索.png')
+  await sp.goto(`${WEB}/#/schedule`, { waitUntil: 'load' })
+  await settle(sp, 1000)
+  const sTimetable = (await sp.locator('body').innerText()).replace(/\s+/g, ' ')
   check(
-    '学生全局搜索仅返回自身可见数据（我的课程/公告）',
-    (/我的课程/.test(stuSearchText) || /教务公告/.test(stuSearchText)) && !/学生档案/.test(stuSearchText) && !/系统账号/.test(stuSearchText),
-    stuSearchText.slice(0, 180),
+    '学生课表正常渲染本人课程（含本人已选课程，不含他人成绩信息）',
+    (sTimetable.includes('C语言程序设计') || sTimetable.includes('数据结构') || sTimetable.includes('数据库原理')) &&
+      !sTimetable.includes('专业排名') &&
+      !sTimetable.includes('成绩录入'),
+    sTimetable.slice(0, 220),
   )
-  await sp.keyboard.press('Escape').catch(() => {})
+  await shot(sp, '11-学生课表.png')
 
   /* ===================== 教师 ===================== */
   const teacher = await openRole('1001', '1001@123', 'teacher')
@@ -303,33 +333,14 @@ try {
   await tp.goto(`${WEB}/#/dashboard`, { waitUntil: 'load' })
   await settle(tp, 900)
   await singleAccountCheck(tp, '教师端')
-  // v9 权限加固后：教师只能搜索到本人任课课程（1001 任教 10000001 C语言程序设计 / 10000002 数据结构）
-  await searchAndWait(tp, '数据结构')
-  const teachSearchText = await tp.locator('.command-dialog').innerText().catch(() => '')
-  await shot(tp, '12-教师全局搜索.png')
+  await checkNoGlobalSearch(tp, '教师端')
+  const tDash = (await tp.locator('body').innerText()).replace(/\s+/g, ' ')
   check(
-    '教师全局搜索返回本人课程的「我的课程（成绩录入）」分组',
-    /我的课程（成绩录入）/.test(teachSearchText) && /数据结构/.test(teachSearchText),
-    teachSearchText.slice(0, 160),
+    '教师工作台保持「我的教学班」本人视角',
+    tDash.includes('我的教学班') && (tDash.includes('我的课程') || tDash.includes('修读学生')),
+    tDash.slice(0, 220),
   )
-  if (/课程/.test(teachSearchText)) {
-    await tp.keyboard.press('Enter')
-    await tp.waitForTimeout(1200)
-    await settle(tp, 800)
-    check('教师搜索本人课程 → 直达成绩录入并选中课程', tp.url().includes('/score/entry') && tp.url().includes('courseId=10000002'), `url=${tp.url()}`)
-    await shot(tp, '13-教师搜索直达成绩录入.png')
-  }
-  // 负向：搜索其他教师的课程（数据库原理 10000003 由 1002 任教）不应命中课程分组
-  await tp.goto(`${WEB}/#/dashboard`, { waitUntil: 'load' })
-  await settle(tp, 600)
-  await searchAndWait(tp, '数据库原理')
-  const otherSearchText = await tp.locator('.command-dialog').innerText().catch(() => '')
-  check(
-    '教师 1001 搜索非本人课程「数据库原理」不返回课程分组',
-    !/我的课程/.test(otherSearchText) && !/数据库原理/.test(otherSearchText),
-    otherSearchText.slice(0, 120),
-  )
-  await tp.keyboard.press('Escape').catch(() => {})
+  await shot(tp, '12-教师工作台-无顶栏搜索.png')
 
   /* ===================== 公告实时推送（学生端在线） ===================== */
   await sp.goto(`${WEB}/#/dashboard`, { waitUntil: 'load' })
@@ -364,7 +375,7 @@ try {
       gotPush = false
     }
     check('管理员发布公告后，在线学生端实时收到公告通知（SignalR）', gotPush && annId != null, `annId=${annId}`)
-    await shot(sp, '14-学生端实时公告通知.png')
+    await shot(sp, '13-学生端实时公告通知.png')
   } finally {
     if (annId != null) await apiCall('DELETE', `/api/announcement/${annId}`, admin.token)
   }

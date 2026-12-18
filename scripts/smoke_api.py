@@ -174,14 +174,6 @@ def student_exists(api: ApiClient, admin_token: str, sno: str) -> bool:
     return r.status == 200 and r.code == 0
 
 
-def find_group(data: dict | None, key: str) -> dict | None:
-    """按分组 key 从全局搜索响应中取出对应分组。"""
-    for group in (data or {}).get("groups") or []:
-        if group.get("key") == key:
-            return group
-    return None
-
-
 def cleanup_test_data(api: ApiClient, admin_token: str, course_id: str | None = None, verbose: bool = True) -> None:
     """清理本脚本的测试数据。任何一步失败都不抛出（清理是尽力而为，主流程会再断言确认）。"""
     notes = []
@@ -625,6 +617,14 @@ def run(api: ApiClient, chk: Checker) -> None:
         f"academic={p_academic}",
     )
 
+    chk.check(
+        "15a2 学生本人学业画像不含专业排名与专业人数（majorRank=0、majorSize=0）",
+        p_academic.get("majorRank") == 0
+        and p_academic.get("majorSize") == 0
+        and bool(p_academic.get("standing")),
+        f"academic={p_academic}",
+    )
+
     r = api.request("GET", f"/api/student/{TEST_STUDENT_SNO}/profile", token=admin)
     p2 = r.data or {}
     chk.check(
@@ -644,67 +644,40 @@ def run(api: ApiClient, chk: Checker) -> None:
     r = api.request("DELETE", f"/api/course-selection/{cid}", token=ctx["test_student"])
     chk.check("17 已有成绩的课程退选被拒绝（提示「已录入成绩」）", r.code != 0 and "已录入成绩" in r.message, f"code={r.code} msg={r.message}")
 
-    # -- 18 全局搜索 ---------------------------------------------------------
+    # -- 18 顶栏全局搜索已下线 + 学生本人数据边界 ----------------------------
     r = api.request("GET", "/api/search?keyword=admin")
-    chk.check("18a 匿名访问全局搜索返回 401", r.status == 401, f"status={r.status}")
+    chk.check("18a 匿名访问已下线的 /api/search 返回 404（接口已移除）", r.status == 404, f"status={r.status}")
 
-    r = api.request("GET", "/api/search?keyword=2026001", token=admin)
-    student_group = find_group(r.data, "student")
-    student_items = (student_group or {}).get("items") or []
-    chk.check(
-        "18b 管理员搜索学号 2026001：命中 student 分组，条目路由 /basic/student 且 query.sno=2026001",
-        r.status == 200
-        and r.code == 0
-        and student_group is not None
-        and student_items
-        and student_items[0].get("route") == "/basic/student"
-        and (student_items[0].get("query") or {}).get("sno") == "2026001",
-        f"data={r.data}",
-    )
-
-    r = api.request("GET", f"/api/search?keyword={urllib.parse.quote('冒烟')}", token=ctx["test_teacher"])
-    teacher_groups = {g.get("key"): g for g in ((r.data or {}).get("groups") or [])}
-    course_items = (teacher_groups.get("course") or {}).get("items") or []
-    chk.check(
-        "18c 任课教师搜索「冒烟」：命中本人课程分组（label 我的课程），路由 /score/entry，不含 student 分组",
-        r.status == 200
-        and r.code == 0
-        and "course" in teacher_groups
-        and (teacher_groups.get("course") or {}).get("label") == "我的课程（成绩录入）"
-        and course_items
-        and course_items[0].get("route") == "/score/entry"
-        and "student" not in teacher_groups,
-        f"groups={list(teacher_groups)}",
-    )
-
-    r = api.request("GET", f"/api/search?keyword={urllib.parse.quote('冒烟')}", token=ctx["teacher"])
-    t1_groups = {g.get("key"): g for g in ((r.data or {}).get("groups") or [])}
-    chk.check(
-        "18e 非任课教师 1001 搜索「冒烟」：不命中任何课程（看不到他人的教学班）",
-        r.status == 200 and r.code == 0 and "course" not in t1_groups,
-        f"groups={list(t1_groups)}",
-    )
-
-    if teacher2_token:
-        r = api.request("GET", f"/api/search?keyword={urllib.parse.quote('数据')}", token=teacher2_token)
-        g = find_group(r.data, "course")
-        ids = [((i.get("query") or {}).get("courseId")) for i in ((g or {}).get("items") or [])]
+    for role, tok in (("管理员", admin), ("测试教师", ctx["test_teacher"]), ("测试学生", ctx["test_student"])):
+        r = api.request("GET", "/api/search?keyword=2026001", token=tok)
         chk.check(
-            "18f 教师 1002 搜索「数据」：课程分组仅本人课程（10000003 数据库原理），不含 10000002 数据结构",
-            r.status == 200 and ids == ["10000003"],
-            f"ids={ids} data={r.data}",
+            f"18b {role}访问已下线的 /api/search 返回 404（不再提供全局搜索接口）",
+            r.status == 404,
+            f"status={r.status}",
         )
 
-    r = api.request("GET", f"/api/search?keyword={urllib.parse.quote('冒烟')}", token=ctx["test_student"])
-    student_search_groups = {g.get("key"): g for g in ((r.data or {}).get("groups") or [])}
+    # 学生本人视角：画像只含本人数据，不读取同专业他人学业汇总
+    r = api.request("GET", "/api/student/me/profile", token=ctx["test_student"])
+    raw_profile = json.dumps(r.data or {}, ensure_ascii=False)
     chk.check(
-        "18d 测试学生搜索「冒烟」：命中 score 分组，不含 student/account 分组",
+        "18c 学生本人画像不含同专业他人数据（无他人学号/姓名，响应无排名与专业人数）",
         r.status == 200
-        and r.code == 0
-        and "score" in student_search_groups
-        and "student" not in student_search_groups
-        and "account" not in student_search_groups,
-        f"groups={list(student_search_groups)}",
+        and (r.data or {}).get("academic", {}).get("majorRank") == 0
+        and (r.data or {}).get("academic", {}).get("majorSize") == 0
+        and "2026001" not in raw_profile
+        and "顾敬亮" not in raw_profile
+        and "2026002" not in raw_profile,
+        f"raw={raw_profile[:300]}",
+    )
+
+    r = api.request("GET", "/api/mark/my-transcript", token=ctx["test_student"])
+    tr = r.data or {}
+    chk.check(
+        "18d 学生成绩单仅返回本人（2026998）成绩，不含他人学号",
+        r.status == 200
+        and (tr.get("student") or {}).get("sno") == TEST_STUDENT_SNO
+        and "2026001" not in json.dumps(tr, ensure_ascii=False),
+        f"student={tr.get('student')}",
     )
 
     # -- 19 公告闭环 ---------------------------------------------------------
