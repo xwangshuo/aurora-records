@@ -1,20 +1,22 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowDown,
-  ArrowRight,
   Bell,
   Close,
   Expand,
   Fold,
+  Lock,
   Search,
   SwitchButton,
 } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { menuGroups, type MenuGroup, type MenuItem } from '../router'
+import { menuGroups, type MenuGroup } from '../router'
 import { useUserStore } from '../stores/user'
 import { useNotificationStore, type AppNotification } from '../stores/notifications'
+import GlobalSearch from '../components/GlobalSearch.vue'
+import AccountDialog from '../components/AccountDialog.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -26,9 +28,7 @@ const SIDEBAR_KEY = 'srm-sidebar-collapsed'
 const collapsed = ref(localStorage.getItem(SIDEBAR_KEY) === '1')
 const mobileOpen = ref(false)
 const commandOpen = ref(false)
-const commandQuery = ref('')
-const commandIndex = ref(0)
-const commandInput = ref<{ focus: () => void } | null>(null)
+const accountDialogOpen = ref(false)
 const noticeOpen = ref(false)
 
 const navGroups = computed<MenuGroup[]>(() =>
@@ -41,18 +41,6 @@ const navGroups = computed<MenuGroup[]>(() =>
     }))
     .filter((group) => group.children.length > 0),
 )
-
-const commandItems = computed(() => {
-  const all: Array<MenuItem & { group: string }> = navGroups.value.flatMap((group) =>
-    group.children.map((item) => ({ ...item, group: group.title })),
-  )
-  const keyword = commandQuery.value.trim().toLowerCase()
-  if (!keyword) return all
-  return all.filter(
-    (item) =>
-      item.title.toLowerCase().includes(keyword) || item.group.toLowerCase().includes(keyword),
-  )
-})
 
 const activeGroup = computed(() =>
   navGroups.value.find((group) => group.children.some((item) => item.path === route.path)),
@@ -80,49 +68,12 @@ watch(
   },
 )
 
-watch(commandOpen, async (value) => {
-  if (!value) return
-  commandQuery.value = ''
-  commandIndex.value = 0
-  await nextTick()
-  commandInput.value?.focus()
-})
-
-watch(commandQuery, () => {
-  commandIndex.value = 0
-})
-
 function toggleSidebar() {
   if (window.matchMedia('(max-width: 900px)').matches) {
     mobileOpen.value = !mobileOpen.value
     return
   }
   collapsed.value = !collapsed.value
-}
-
-function openCommand() {
-  commandOpen.value = true
-}
-
-function runCommand(item: MenuItem) {
-  commandOpen.value = false
-  if (item.path !== route.path) router.push(item.path)
-}
-
-function onCommandKey(event: KeyboardEvent) {
-  if (event.key === 'ArrowDown') {
-    event.preventDefault()
-    commandIndex.value = (commandIndex.value + 1) % Math.max(commandItems.value.length, 1)
-  } else if (event.key === 'ArrowUp') {
-    event.preventDefault()
-    commandIndex.value =
-      (commandIndex.value - 1 + Math.max(commandItems.value.length, 1)) %
-      Math.max(commandItems.value.length, 1)
-  } else if (event.key === 'Enter') {
-    event.preventDefault()
-    const item = commandItems.value[commandIndex.value]
-    if (item) runCommand(item)
-  }
 }
 
 function handleLogout() {
@@ -160,7 +111,11 @@ function formatNoticeTime(iso: string): string {
 function openNotice(item: AppNotification) {
   notificationStore.markRead(item.id)
   noticeOpen.value = false
-  // 成绩发布类消息直达成绩单页面（仅学生可见），其余保持当前页
+  // 公告发布类消息直达公告中心（携带公告 ID）；成绩发布类消息直达成绩单页面（仅学生可见）
+  if (item.announcementId != null) {
+    void router.push({ path: '/notice', query: { id: String(item.announcementId) } })
+    return
+  }
   if (item.courseId && userStore.isStudent && route.path !== '/score/transcript') {
     void router.push('/score/transcript')
   }
@@ -169,7 +124,7 @@ function openNotice(item: AppNotification) {
 function handleShortcut(event: KeyboardEvent) {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault()
-    openCommand()
+    commandOpen.value = true
   }
   if (event.key === 'Escape' && commandOpen.value) {
     commandOpen.value = false
@@ -247,28 +202,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
           <span>2026 学年 · 数据实时</span>
         </div>
 
-        <el-dropdown trigger="click" popper-class="rail-user-menu" placement="top-start">
-          <button class="rail-user" type="button">
-            <span class="rail-user__avatar">{{ initials }}</span>
-            <span class="rail-user__meta">
-              <span class="rail-user__name">{{ userStore.displayName }}</span>
-              <span class="rail-user__role">{{ userStore.roleName }}</span>
-            </span>
-            <el-icon class="rail-user__caret"><ArrowDown /></el-icon>
-          </button>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item disabled>
-                {{ userStore.user?.sno ? `学号 ${userStore.user.sno}` : '账号已登录' }}
-              </el-dropdown-item>
-              <el-dropdown-item divided @click="handleLogout">
-                <el-icon><SwitchButton /></el-icon>
-                退出登录
-              </el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
-
         <button class="rail__toggle" type="button" @click="collapsed = !collapsed">
           <el-icon><Expand v-if="collapsed" /><Fold v-else /></el-icon>
           <span>{{ collapsed ? '展开导航' : '收起导航' }}</span>
@@ -288,7 +221,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
           <button class="topbar__icon-btn topbar__menu-btn" type="button" aria-label="切换侧栏" @click="toggleSidebar">
             <el-icon><Expand v-if="collapsed" /><Fold v-else /></el-icon>
           </button>
-          <button class="search-pill" type="button" @click="openCommand">
+          <button class="search-pill" type="button" @click="commandOpen = true">
             <el-icon><Search /></el-icon>
             <span>搜索学生、课程、成绩…</span>
             <kbd>Ctrl K</kbd>
@@ -394,8 +327,20 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
             </button>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item disabled>
-                  {{ userStore.user?.sno ? `学号 ${userStore.user.sno}` : '账号已登录' }}
+                <el-dropdown-item disabled class="user-chip__info">
+                  <span class="user-chip__info-name">{{ userStore.displayName }}</span>
+                  <span class="user-chip__info-role">{{ userStore.roleName }}</span>
+                  <span class="user-chip__info-sub">
+                    账号 {{ userStore.user?.loginName || '—' }}<template
+                      v-if="userStore.user?.sno"
+                    >
+                      · 学号 {{ userStore.user.sno }}</template
+                    >
+                  </span>
+                </el-dropdown-item>
+                <el-dropdown-item @click="accountDialogOpen = true">
+                  <el-icon><Lock /></el-icon>
+                  账号与安全
                 </el-dropdown-item>
                 <el-dropdown-item divided @click="handleLogout">
                   <el-icon><SwitchButton /></el-icon>
@@ -418,44 +363,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 
     <div v-if="mobileOpen" class="shell__scrim" @click="mobileOpen = false"></div>
 
-    <el-dialog
-      v-model="commandOpen"
-      class="command-dialog"
-      width="560px"
-      :show-close="false"
-      append-to-body
-      @keydown="onCommandKey"
-    >
-      <div class="command">
-        <div class="command__input">
-          <el-icon><Search /></el-icon>
-          <input
-            ref="commandInput"
-            v-model="commandQuery"
-            type="text"
-            placeholder="输入页面名称，回车跳转"
-            aria-label="搜索页面"
-          />
-          <kbd>ESC</kbd>
-        </div>
-        <ul class="command__list">
-          <li
-            v-for="(item, index) in commandItems"
-            :key="item.path"
-            class="command__item"
-            :class="{ 'command__item--active': index === commandIndex }"
-            @mouseenter="commandIndex = index"
-            @click="runCommand(item)"
-          >
-            <el-icon><component :is="item.icon" /></el-icon>
-            <span class="command__title">{{ item.title }}</span>
-            <span class="command__group">{{ item.group }}</span>
-            <el-icon class="command__go"><ArrowRight /></el-icon>
-          </li>
-          <li v-if="commandItems.length === 0" class="command__empty">没有匹配的页面</li>
-        </ul>
-      </div>
-    </el-dialog>
+    <GlobalSearch v-model="commandOpen" />
+    <AccountDialog v-model="accountDialogOpen" />
   </div>
 </template>
 
@@ -778,70 +687,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   }
 }
 
-.rail-user {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  padding: 8px 9px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 16px;
-  background: linear-gradient(140deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.05));
-  color: #ffffff;
-  cursor: pointer;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
-  transition: background-color 0.18s ease, border-color 0.18s ease;
-}
-
-.rail-user:hover {
-  border-color: rgba(255, 255, 255, 0.26);
-  background: linear-gradient(140deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.08));
-}
-
-.rail-user__avatar {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  font-family: var(--font-serif);
-  font-size: 14px;
-  font-weight: 700;
-  color: #ffffff;
-  background: linear-gradient(140deg, #60a5fa 0%, #818cf8 52%, #c084fc 100%);
-  box-shadow: 0 8px 16px -6px rgba(99, 102, 241, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.4);
-}
-
-.rail-user__meta {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  min-width: 0;
-  gap: 1px;
-  flex: 1;
-}
-
-.rail-user__name {
-  max-width: 100%;
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.rail-user__role {
-  font-size: 10.5px;
-  color: rgba(196, 206, 252, 0.6);
-  white-space: nowrap;
-}
-
-.rail-user__caret {
-  font-size: 11px;
-  color: rgba(196, 206, 252, 0.6);
-}
-
 .rail__toggle {
   display: flex;
   align-items: center;
@@ -878,9 +723,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 .shell--collapsed .nav__group,
 .shell--collapsed .nav__label,
 .shell--collapsed .rail__meta,
-.shell--collapsed .rail__toggle span,
-.shell--collapsed .rail-user__meta,
-.shell--collapsed .rail-user__caret {
+.shell--collapsed .rail__toggle span {
   display: none;
 }
 
@@ -891,11 +734,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 
 .shell--collapsed .nav__link--active::before {
   display: none;
-}
-
-.shell--collapsed .rail-user {
-  justify-content: center;
-  padding: 8px 0;
 }
 
 .shell--collapsed .rail__toggle {
@@ -1240,86 +1078,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   filter: blur(4px);
 }
 
-/* ============ 命令面板 ============ */
-.command__input {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 4px 2px 14px;
-  border-bottom: 1px solid var(--hairline);
-  color: var(--ink-4);
-}
-
-.command__input input {
-  flex: 1;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  font-family: var(--font-sans);
-  font-size: 14.5px;
-  color: var(--ink);
-}
-
-.command__input input::placeholder {
-  color: var(--ink-4);
-}
-
-.command__input kbd {
-  padding: 1px 6px;
-  border: 1px solid var(--hairline);
-  border-radius: 6px;
-  font-size: 10px;
-  color: var(--ink-4);
-  background: var(--paper-warm);
-}
-
-.command__list {
-  list-style: none;
-  margin: 0;
-  padding: 8px 0 0;
-  max-height: 340px;
-  overflow-y: auto;
-}
-
-.command__item {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  height: 42px;
-  padding: 0 10px;
-  border-radius: 10px;
-  cursor: pointer;
-  color: var(--ink-2);
-  font-size: 13.5px;
-}
-
-.command__item--active {
-  background: var(--jade-soft);
-  color: var(--jade-strong);
-}
-
-.command__title {
-  font-weight: 500;
-}
-
-.command__group {
-  margin-left: auto;
-  font-size: 11px;
-  color: var(--ink-4);
-}
-
-.command__go {
-  font-size: 12px;
-  color: var(--ink-4);
-}
-
-.command__empty {
-  padding: 22px 10px;
-  text-align: center;
-  font-size: 12.5px;
-  color: var(--ink-3);
-}
-
 /* ============ 响应式 ============ */
 @media (max-width: 1220px) {
   .topbar__date,
@@ -1376,9 +1134,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   .shell--collapsed .nav__group,
   .shell--collapsed .nav__label,
   .shell--collapsed .rail__meta,
-  .shell--collapsed .rail__toggle span,
-  .shell--collapsed .rail-user__meta,
-  .shell--collapsed .rail-user__caret {
+  .shell--collapsed .rail__toggle span {
     display: initial;
   }
 
@@ -1389,11 +1145,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   .shell--collapsed .nav__link {
     justify-content: flex-start;
     padding: 0 13px;
-  }
-
-  .shell--collapsed .rail-user {
-    justify-content: flex-start;
-    padding: 8px 9px;
   }
 
   .topbar {
@@ -1412,17 +1163,35 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 </style>
 
 <style>
-.command-dialog .el-dialog__header {
-  padding: 0;
+.user-menu .el-dropdown-menu__item {
+  min-width: 196px;
 }
 
-.command-dialog .el-dialog__body {
-  padding: 18px 18px 12px;
+.user-chip__info {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  cursor: default;
 }
 
-.user-menu .el-dropdown-menu__item,
-.rail-user-menu .el-dropdown-menu__item {
-  min-width: 168px;
+.user-chip__info-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.user-chip__info-role {
+  font-size: 11.5px;
+  color: var(--jade);
+}
+
+.user-chip__info-sub {
+  max-width: 220px;
+  font-size: 11px;
+  color: var(--ink-4);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* 顶部铃铛消息面板（el-popover 挂在 body 下，需全局样式） */

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 课程管理：课程库查询、学分与学时统计、新增、编辑、删除
-import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import {
   AlarmClock,
@@ -65,7 +66,16 @@ const form = reactive({
   courseName: '',
   hours: 32 as number,
   credit: 2 as number,
+  /** 课程容量；未限制时为 undefined，提交时转 null */
+  capacity: undefined as number | undefined,
 })
+
+/** 是否限制课程容量；关闭开关表示不限容量 */
+const capacityLimited = ref(false)
+
+/** 全局搜索深链：最近一次由 query.courseId 打开编辑弹窗的课程，避免重复触发 */
+const route = useRoute()
+const lastOpenedCourseId = ref('')
 
 const rules: FormRules = {
   courseId: [
@@ -154,6 +164,18 @@ function formatHours(value?: number | null): string {
   return Number.isFinite(num) ? String(num) : '—'
 }
 
+/** 容量展示：未配置容量显示「不限」，否则展示人数上限 */
+function formatCapacity(value?: number | null): string {
+  if (value === null || value === undefined) return '不限'
+  return `${Number(value)} 人`
+}
+
+/** 安全读取路由 query：兼容 string | string[] | 空值 */
+function extractQuery(source: unknown): string {
+  if (Array.isArray(source)) return typeof source[0] === 'string' ? source[0] : ''
+  return typeof source === 'string' ? source : ''
+}
+
 /** 学分条按课程库最高学分归一化，只表达相对学分高低 */
 function creditBarWidth(value?: number | null): string {
   const num = Number(value || 0)
@@ -222,6 +244,8 @@ function openCreate(): void {
   form.courseName = ''
   form.hours = 32
   form.credit = 2
+  capacityLimited.value = false
+  form.capacity = undefined
   dialogVisible.value = true
   nextTick(() => formRef.value?.clearValidate())
 }
@@ -232,9 +256,38 @@ function openEdit(row: Course): void {
   form.courseName = row.courseName
   form.hours = Number(row.hours)
   form.credit = Number(row.credit)
+  capacityLimited.value = row.capacity !== null && row.capacity !== undefined
+  form.capacity = row.capacity ?? undefined
   dialogVisible.value = true
   nextTick(() => formRef.value?.clearValidate())
 }
+
+/** 按课程编号在全量课程库与当前列表中查找，命中则打开编辑弹窗 */
+function findCourse(courseId: string): Course | undefined {
+  return (
+    allCourses.value.find((course) => course.courseId === courseId) ??
+    list.value.find((course) => course.courseId === courseId)
+  )
+}
+
+/** 全局搜索深链：定位课程并打开编辑弹窗；重复触发同一课程时做标记去重 */
+function openCourseByLink(courseId: string): void {
+  if (!courseId || courseId === lastOpenedCourseId.value) return
+  const course = findCourse(courseId)
+  if (!course) return
+  lastOpenedCourseId.value = courseId
+  openEdit(course)
+}
+
+function applyCourseLink(): void {
+  openCourseByLink(extractQuery(route.query.courseId))
+}
+
+watch(() => route.query.courseId, (value) => openCourseByLink(extractQuery(value)))
+
+watch(dialogVisible, (visible) => {
+  if (!visible) lastOpenedCourseId.value = ''
+})
 
 async function handleSubmit(): Promise<void> {
   if (!formRef.value) return
@@ -247,6 +300,10 @@ async function handleSubmit(): Promise<void> {
       courseName: form.courseName.trim(),
       hours: Number(form.hours),
       credit: Number(form.credit),
+      capacity:
+        capacityLimited.value && form.capacity !== null && form.capacity !== undefined
+          ? Number(form.capacity)
+          : null,
     }
     if (dialogMode.value === 'create') {
       await courseApi.create({
@@ -368,9 +425,9 @@ async function handleSaveSchedule(): Promise<void> {
   }
 }
 
-onMounted(() => {
-  loadData()
-  loadStats()
+onMounted(async () => {
+  await Promise.all([loadData(), loadStats()])
+  applyCourseLink()
 })
 </script>
 
@@ -511,6 +568,10 @@ onMounted(() => {
               <span class="meta-item__value num">{{ formatHours(row.hours) }}</span>
             </div>
             <div class="meta-item">
+              <span class="meta-item__label">容量</span>
+              <span class="meta-item__value num">{{ formatCapacity(row.capacity) }}</span>
+            </div>
+            <div class="meta-item">
               <span class="meta-item__label">课程编号</span>
               <span class="meta-item__value num">{{ row.courseId }}</span>
             </div>
@@ -564,8 +625,8 @@ onMounted(() => {
       <p class="dialog-lead">
         {{
           dialogMode === 'create'
-            ? '课程编号用于培养计划与成绩归属，创建后不可修改；学时与学分请按教学大纲填写。'
-            : '课程编号与历史排课、成绩绑定，本次仅可修改名称、学时与学分。'
+            ? '课程编号用于培养计划与成绩归属，创建后不可修改；学时、学分与容量请按教学大纲填写。'
+            : '课程编号与历史排课、成绩绑定，本次可修改名称、学时、学分与容量。'
         }}
       </p>
       <el-form
@@ -620,6 +681,27 @@ onMounted(() => {
             </el-form-item>
           </el-col>
         </el-row>
+        <el-form-item label="课程容量">
+          <div class="capacity-line">
+            <el-switch
+              v-model="capacityLimited"
+              active-text="限制容量"
+              inactive-text="不限容量"
+            />
+            <el-input-number
+              v-if="capacityLimited"
+              v-model="form.capacity"
+              :min="1"
+              :max="1000"
+              :step="1"
+              step-strictly
+              :value-on-clear="undefined"
+              controls-position="right"
+              style="width: 160px"
+            />
+          </div>
+          <span class="form-hint">关闭开关表示不限容量；限制范围为 1–1000 人。</span>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
@@ -1036,6 +1118,12 @@ onMounted(() => {
   align-items: center;
   gap: 12px;
   margin-top: 12px;
+}
+
+.capacity-line {
+  display: flex;
+  align-items: center;
+  gap: 14px;
 }
 
 .form-hint {

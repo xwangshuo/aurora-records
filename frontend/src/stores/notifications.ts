@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
-/** 单条站内消息（目前来源于成绩发布 SignalR 推送，按登录账号存放在本地） */
+/** 单条站内消息（来源于成绩发布 / 公告发布 SignalR 推送，按登录账号存放在本地） */
 export interface AppNotification {
   id: string
   title: string
@@ -11,6 +11,8 @@ export interface AppNotification {
   read: boolean
   courseId?: string
   courseName?: string
+  /** 关联公告 ID；存在时点击跳转到公告详情 */
+  announcementId?: number
 }
 
 const STORAGE_PREFIX = 'student-score-notifications:'
@@ -60,12 +62,13 @@ export const useNotificationStore = defineStore('notifications', () => {
     items.value = nextScope ? readStored(nextScope) : []
   }
 
-  /** 写入一条新消息；同一课程、同一文案在 10 秒内重复到达时合并，避免重复刷屏 */
+  /** 写入一条新消息；同一课程/同一公告、同一文案在 10 秒内重复到达时合并，避免重复刷屏 */
   function push(payload: {
     title?: string
     message: string
     courseId?: string
     courseName?: string
+    announcementId?: number
     time?: string
   }): void {
     if (!scope.value || !payload.message) return
@@ -73,8 +76,9 @@ export const useNotificationStore = defineStore('notifications', () => {
     const timeMs = new Date(time).getTime()
     const duplicate = items.value.find(
       (item) =>
-        item.courseId === payload.courseId &&
-        item.message === payload.message &&
+        item.announcementId === payload.announcementId &&
+        (payload.announcementId != null ||
+          (item.courseId === payload.courseId && item.message === payload.message)) &&
         Number.isFinite(timeMs) &&
         Math.abs(new Date(item.time).getTime() - timeMs) < 10_000,
     )
@@ -88,6 +92,7 @@ export const useNotificationStore = defineStore('notifications', () => {
       read: false,
       courseId: payload.courseId,
       courseName: payload.courseName,
+      announcementId: payload.announcementId,
     }
     items.value = [item, ...items.value].slice(0, MAX_ITEMS)
     persist()

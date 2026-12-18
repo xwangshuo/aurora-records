@@ -17,7 +17,7 @@ import {
 } from '@element-plus/icons-vue'
 import { selectionApi } from '@/api'
 import { useCountUp } from '@/composables/useCountUp'
-import type { AvailableCourse, MySelection } from '@/types'
+import type { AvailableCourse, MySelection, SelectionRules } from '@/types'
 
 const myLoading = ref(false)
 const myError = ref(false)
@@ -27,12 +27,96 @@ const availableLoading = ref(false)
 const availableError = ref(false)
 const available = ref<AvailableCourse[]>([])
 
+/** 选课规则与开放窗口；接口失败时降级为不阻断页面，按钮按可操作处理 */
+const rules = ref<SelectionRules | null>(null)
+const rulesLoading = ref(false)
+const rulesError = ref(false)
+
 /** 正在选课/退选的课程 ID，用于行内按钮 loading 与防重复提交 */
 const actionCourseId = ref('')
 
 function formatCredit(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—'
   return String(Math.round(value * 100) / 100)
+}
+
+/** 规则时间格式化：后端返回 ISO 字符串，统一展示为 YYYY-MM-DD HH:mm */
+function formatRuleTime(value?: string | null): string {
+  if (!value || value.startsWith('0001')) return '—'
+  return value.replace('T', ' ').slice(0, 16)
+}
+
+/** 窗口是否开放；规则未加载/接口失败时按开放处理，避免误锁选课 */
+const windowOpen = computed(() => rules.value?.windowOpen ?? true)
+
+/** 窗口状态标签与样式：未设置 / 进行中 / 已截止 / 规则不可用 */
+const ruleStatus = computed<{ label: string; tone: 'success' | 'danger' | 'warn' | 'neutral' | 'info' }>(() => {
+  const current = rules.value
+  if (!current) return { label: '规则暂不可用', tone: 'warn' }
+  if (!current.windowConfigured) return { label: '未设置选课窗口', tone: 'neutral' }
+  return current.windowOpen
+    ? { label: '选课进行中', tone: 'success' }
+    : { label: '选课已截止', tone: 'danger' }
+})
+
+const rulePillClass = computed(() => {
+  switch (ruleStatus.value.tone) {
+    case 'success':
+      return 'pill--success'
+    case 'danger':
+      return 'pill--danger'
+    case 'warn':
+      return 'pill--warn'
+    case 'neutral':
+      return 'pill--neutral'
+    default:
+      return 'pill--info'
+  }
+})
+
+const ruleAlertType = computed<'success' | 'warning' | 'error' | 'info'>(() => {
+  if (rulesError.value) return 'warning'
+  switch (ruleStatus.value.tone) {
+    case 'success':
+      return 'success'
+    case 'danger':
+      return 'error'
+    case 'warn':
+      return 'warning'
+    default:
+      return 'info'
+  }
+})
+
+/** 课程容量展示：不限容量时显示「不限容量」，否则展示已选/上限与剩余名额 */
+function capacityText(course: AvailableCourse): string {
+  if (course.capacity === null || course.capacity === undefined) return '不限容量'
+  const remaining =
+    course.remaining === null || course.remaining === undefined ? '' : ` · 剩 ${course.remaining}`
+  return `${course.enrolledCount}/${course.capacity} 人${remaining}`
+}
+
+/** 选课按钮是否禁用：窗口关闭 / 满员 / 时间冲突 */
+function selectDisabled(course: AvailableCourse): boolean {
+  return !windowOpen.value || course.full || Boolean(course.conflict)
+}
+
+/** 禁用原因文案，配合 el-tooltip 展示 */
+function selectDisabledReason(course: AvailableCourse): string {
+  if (!windowOpen.value) return '当前不在选课开放时间内'
+  if (course.full) return '名额已满'
+  if (course.conflict) return course.conflict
+  return ''
+}
+
+/** 退选按钮是否禁用：窗口关闭或已出分 */
+function unselectDisabled(course: MySelection): boolean {
+  return !windowOpen.value || course.hasMark
+}
+
+function unselectDisabledReason(course: MySelection): string {
+  if (course.hasMark) return '已出分，不可退选'
+  return '选课通道已关闭'
 }
 
 /** 计划内课程优先，其次按课程名排序 */
@@ -118,9 +202,23 @@ async function loadAvailable(): Promise<void> {
   }
 }
 
-/** 操作成功后同时刷新两侧列表 */
+/** 加载选课规则与开放窗口；失败仅标记降级，不阻断已选/可选列表展示 */
+async function loadRules(): Promise<void> {
+  rulesLoading.value = true
+  rulesError.value = false
+  try {
+    rules.value = await selectionApi.rules()
+  } catch {
+    // http 拦截器已用 ElMessage 展示后端 message
+    rulesError.value = true
+  } finally {
+    rulesLoading.value = false
+  }
+}
+
+/** 操作成功后同时刷新两侧列表与规则（学分上限、剩余名额随之更新） */
 async function refreshAll(): Promise<void> {
-  await Promise.all([loadMy(), loadAvailable()])
+  await Promise.all([loadMy(), loadAvailable(), loadRules()])
 }
 
 /** 选课 */
@@ -209,6 +307,42 @@ onMounted(refreshAll)
       </div>
     </header>
 
+    <el-alert
+      v-if="rules || rulesError"
+      class="rules-banner"
+      :type="ruleAlertType"
+      :closable="false"
+      show-icon
+    >
+      <template #title>
+        <div class="rules-banner__head">
+          <span class="pill" :class="rulePillClass">{{ ruleStatus.label }}</span>
+          <span v-if="rules" class="rules-banner__msg">{{ rules.message }}</span>
+          <span v-else class="text-soft">选课规则暂不可用，可稍后点击「刷新列表」重试。</span>
+        </div>
+        <div v-if="rules" class="rules-banner__meta">
+          <span>
+            开放时间：{{ formatRuleTime(rules.startsAt) }} ~ {{ formatRuleTime(rules.endsAt) }}
+          </span>
+          <span>已选学分：{{ formatCredit(rules.selectedCredits) }}</span>
+          <span>
+            学分上限：{{
+              rules.maxCredits === null || rules.maxCredits === undefined
+                ? '不限'
+                : formatCredit(rules.maxCredits)
+            }}
+          </span>
+          <span>
+            剩余可选：{{
+              rules.remainingCredits === null || rules.remainingCredits === undefined
+                ? '不限'
+                : formatCredit(rules.remainingCredits)
+            }}
+          </span>
+        </div>
+      </template>
+    </el-alert>
+
     <section class="metric-strip reveal" style="--cols: 4">
       <div class="metric metric--rich">
         <span class="metric__icon is-violet"><el-icon><Notebook /></el-icon></span>
@@ -227,7 +361,20 @@ onMounted(refreshAll)
           <div class="metric__value num">
             {{ selectedCreditUpText }}<span class="metric__unit">学分</span>
           </div>
-          <div class="metric__note">按已选课程合计</div>
+          <div class="metric__note">
+            <template v-if="rules">
+              上限 {{
+                rules.maxCredits === null || rules.maxCredits === undefined
+                  ? '不限'
+                  : formatCredit(rules.maxCredits)
+              }} · 剩余 {{
+                rules.remainingCredits === null || rules.remainingCredits === undefined
+                  ? '不限'
+                  : formatCredit(rules.remainingCredits)
+              }}
+            </template>
+            <template v-else>按已选课程合计</template>
+          </div>
         </div>
       </div>
       <div class="metric metric--rich">
@@ -311,20 +458,23 @@ onMounted(refreshAll)
                   </div>
                 </div>
                 <div class="sel-card__action">
-                  <el-button
-                    v-if="!row.hasMark"
-                    link
-                    type="danger"
-                    :loading="actionCourseId === row.courseId"
-                    :disabled="!!actionCourseId && actionCourseId !== row.courseId"
-                    @click="handleUnselect(row)"
+                  <el-tooltip
+                    :content="unselectDisabledReason(row)"
+                    :disabled="!unselectDisabled(row)"
+                    placement="top"
                   >
-                    退选
-                  </el-button>
-                  <div v-else class="row-action">
-                    <el-button link disabled>退选</el-button>
-                    <span class="row-action__note">已出分，不可退选</span>
-                  </div>
+                    <el-button
+                      link
+                      type="danger"
+                      :loading="actionCourseId === row.courseId"
+                      :disabled="
+                        unselectDisabled(row) || (!!actionCourseId && actionCourseId !== row.courseId)
+                      "
+                      @click="handleUnselect(row)"
+                    >
+                      退选
+                    </el-button>
+                  </el-tooltip>
                 </div>
               </article>
             </div>
@@ -399,24 +549,37 @@ onMounted(refreshAll)
                     <span v-else class="pill pill--neutral">
                       <span class="pill__dot" />计划外
                     </span>
+                    <span v-if="row.full" class="pill pill--danger">
+                      <span class="pill__dot" />已满
+                    </span>
                   </div>
                   <div class="sel-card__bottom">
                     <span class="sel-card__code num">{{ row.courseId }}</span>
                     <span class="sel-card__meta num">
                       {{ formatCredit(row.credit) }} 学分 · {{ row.hours }} 学时
                     </span>
+                    <span class="sel-card__meta num">{{ capacityText(row) }}</span>
                   </div>
+                  <div v-if="row.conflict" class="sel-card__conflict">{{ row.conflict }}</div>
                 </div>
                 <div class="sel-card__action">
-                  <el-button
-                    link
-                    type="primary"
-                    :loading="actionCourseId === row.courseId"
-                    :disabled="!!actionCourseId && actionCourseId !== row.courseId"
-                    @click="handleSelect(row)"
+                  <el-tooltip
+                    :content="selectDisabledReason(row)"
+                    :disabled="!selectDisabled(row)"
+                    placement="top"
                   >
-                    选课
-                  </el-button>
+                    <el-button
+                      link
+                      type="primary"
+                      :loading="actionCourseId === row.courseId"
+                      :disabled="
+                        selectDisabled(row) || (!!actionCourseId && actionCourseId !== row.courseId)
+                      "
+                      @click="handleSelect(row)"
+                    >
+                      选课
+                    </el-button>
+                  </el-tooltip>
                 </div>
               </article>
             </div>
@@ -600,18 +763,36 @@ onMounted(refreshAll)
   flex-shrink: 0;
 }
 
-.row-action {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
+.rules-banner {
+  margin-bottom: 16px;
+  border-radius: var(--radius-m);
 }
 
-.row-action__note {
-  font-size: 10.5px;
-  line-height: 1.2;
-  color: var(--ink-4);
-  white-space: nowrap;
+.rules-banner__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.rules-banner__msg {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.rules-banner__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.sel-card__conflict {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--warn);
 }
 
 .selection-foot {
