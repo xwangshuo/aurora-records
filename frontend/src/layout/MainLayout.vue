@@ -204,7 +204,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 
       <div class="rail__foot">
         <div class="rail__meta">
-          <span class="rail__dot"></span>
+          <span class="rail__dot live-dot"></span>
           <span>2026 学年 · 数据实时</span>
         </div>
 
@@ -239,6 +239,11 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 
     <!-- 右侧玻璃主窗口 -->
     <div class="stage">
+      <div class="stage__aura" aria-hidden="true">
+        <i class="stage__blob stage__blob--a"></i>
+        <i class="stage__blob stage__blob--b"></i>
+        <i class="stage__blob stage__blob--c"></i>
+      </div>
       <header class="topbar">
         <div class="topbar__left">
           <button class="topbar__icon-btn topbar__menu-btn" type="button" aria-label="切换侧栏" @click="toggleSidebar">
@@ -370,6 +375,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   inset: 0;
   pointer-events: none;
   opacity: 0.9;
+  animation: nebula-breathe 9s ease-in-out infinite;
   background-image:
     radial-gradient(1.4px 1.4px at 24% 18%, rgba(255, 255, 255, 0.85), transparent),
     radial-gradient(1.2px 1.2px at 72% 26%, rgba(255, 255, 255, 0.7), transparent),
@@ -403,6 +409,20 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   border-radius: 14px;
   background: radial-gradient(circle at 30% 25%, rgba(125, 211, 252, 0.34), rgba(99, 102, 241, 0.24) 60%, rgba(139, 92, 246, 0.14));
   box-shadow: 0 10px 22px -10px rgba(99, 102, 241, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  animation: brand-glow 5.6s ease-in-out infinite;
+}
+
+@keyframes brand-glow {
+  0%,
+  100% {
+    box-shadow: 0 10px 22px -10px rgba(99, 102, 241, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    filter: brightness(1);
+  }
+  50% {
+    box-shadow: 0 10px 26px -6px rgba(125, 150, 255, 1), 0 0 24px 2px rgba(139, 92, 246, 0.42),
+      inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    filter: brightness(1.08);
+  }
 }
 
 .brand__text {
@@ -467,21 +487,34 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   color: rgba(214, 220, 250, 0.74);
   font-size: 14px;
   white-space: nowrap;
-  transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+  transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease,
+    transform 0.2s var(--ease-out);
 }
 
 .nav__link:hover {
   background: rgba(255, 255, 255, 0.07);
   color: #ffffff;
+  transform: translateX(2px);
 }
 
 .nav__link--active {
-  background: linear-gradient(96deg, #7c5cf6 0%, #6366f1 52%, #4f7df9 100%);
+  background: linear-gradient(96deg, #7c5cf6 0%, #6366f1 34%, #4f7df9 64%, #7c5cf6 100%);
+  background-size: 260% 100%;
   border-color: rgba(255, 255, 255, 0.22);
   color: #ffffff;
   font-weight: 600;
   box-shadow: 0 14px 28px -10px rgba(99, 102, 241, 0.85), 0 0 0 4px rgba(99, 102, 241, 0.14),
     inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  animation: nav-flow 6.5s linear infinite;
+}
+
+@keyframes nav-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 260% 50%;
+  }
 }
 
 .nav__link--active::before {
@@ -542,8 +575,30 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   height: 6px;
   border-radius: 50%;
   background: #5eead4;
-  box-shadow: 0 0 0 3px rgba(94, 234, 212, 0.18), 0 0 10px 1px rgba(94, 234, 212, 0.7);
   flex-shrink: 0;
+  animation: rail-dot-pulse 2.8s ease-out infinite;
+}
+
+@keyframes rail-dot-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(94, 234, 212, 0.6), 0 0 10px 1px rgba(94, 234, 212, 0.6);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(94, 234, 212, 0), 0 0 10px 1px rgba(94, 234, 212, 0.35);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(94, 234, 212, 0), 0 0 10px 1px rgba(94, 234, 212, 0.6);
+  }
+}
+
+@keyframes nebula-breathe {
+  0%,
+  100% {
+    opacity: 0.78;
+  }
+  50% {
+    opacity: 1;
+  }
 }
 
 .rail-user {
@@ -687,7 +742,90 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   overflow: hidden;
 }
 
+/* 主窗口内的环境极光：三团柔光缓慢漂移、呼吸（仅 transform/opacity，位于内容下层） */
+.stage__aura {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.stage__blob {
+  position: absolute;
+  display: block;
+  border-radius: 50%;
+  filter: blur(46px);
+  opacity: 0.55;
+  will-change: transform, opacity;
+}
+
+.stage__blob--a {
+  top: -16%;
+  right: -8%;
+  width: 46%;
+  height: 58%;
+  background: radial-gradient(circle at 40% 40%, rgba(167, 139, 250, 0.55), rgba(139, 92, 246, 0.16) 58%, transparent 72%);
+  animation: aura-float-a 26s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate;
+}
+
+.stage__blob--b {
+  left: -10%;
+  bottom: -22%;
+  width: 44%;
+  height: 56%;
+  background: radial-gradient(circle at 50% 50%, rgba(56, 210, 238, 0.46), rgba(59, 130, 246, 0.14) 58%, transparent 72%);
+  animation: aura-float-b 32s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate;
+  opacity: 0.46;
+}
+
+.stage__blob--c {
+  right: 8%;
+  bottom: -18%;
+  width: 34%;
+  height: 44%;
+  background: radial-gradient(circle at 50% 50%, rgba(244, 114, 182, 0.4), rgba(192, 132, 252, 0.16) 58%, transparent 74%);
+  animation: aura-float-c 22s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate;
+  opacity: 0.42;
+}
+
+@keyframes aura-float-a {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.5;
+  }
+  100% {
+    transform: translate3d(-6%, 7%, 0) scale(1.12);
+    opacity: 0.72;
+  }
+}
+
+@keyframes aura-float-b {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1.04);
+    opacity: 0.42;
+  }
+  100% {
+    transform: translate3d(8%, -6%, 0) scale(0.94);
+    opacity: 0.62;
+  }
+}
+
+@keyframes aura-float-c {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.96);
+    opacity: 0.36;
+  }
+  100% {
+    transform: translate3d(-7%, -5%, 0) scale(1.1);
+    opacity: 0.6;
+  }
+}
+
 .topbar {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -865,6 +1003,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 }
 
 .stage__content {
+  position: relative;
+  z-index: 1;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -892,20 +1032,25 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   backdrop-filter: blur(2px);
 }
 
-/* ============ 页面切换 ============ */
-.page-enter-active,
+/* ============ 页面切换（景深回焦 + 轻微上浮） ============ */
+.page-enter-active {
+  transition: opacity 0.34s var(--ease-out), transform 0.34s var(--ease-out), filter 0.34s var(--ease-out);
+}
+
 .page-leave-active {
-  transition: opacity 0.18s ease, transform 0.18s ease;
+  transition: opacity 0.16s ease, transform 0.16s ease, filter 0.16s ease;
 }
 
 .page-enter-from {
   opacity: 0;
-  transform: translateY(8px);
+  transform: translate3d(0, 12px, 0) scale(0.992);
+  filter: blur(8px);
 }
 
 .page-leave-to {
   opacity: 0;
-  transform: translateY(-4px);
+  transform: translate3d(0, -6px, 0) scale(0.996);
+  filter: blur(4px);
 }
 
 /* ============ 命令面板 ============ */

@@ -66,6 +66,10 @@
     0 22px 44px -32px rgba(40, 46, 110, 0.42);
   --shadow-2: 0 0 0 1px rgba(120, 128, 200, 0.08), 0 34px 72px -36px rgba(35, 42, 90, 0.48);
   --ease-out: cubic-bezier(0.22, 0.68, 0.24, 1);
+  --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-fast: 180ms;
+  --dur-mid: 360ms;
+  --dur-slow: 640ms;
 
   /* Element Plus 主题覆写 */
   --el-color-primary: var(--jade);
@@ -186,6 +190,9 @@ body::before {
     radial-gradient(38vw 36vh at 2% -2%, rgba(129, 140, 248, 0.52), transparent 64%),
     radial-gradient(26vw 32vh at 72% 102%, rgba(139, 124, 255, 0.44), transparent 66%),
     linear-gradient(160deg, #eef0fd 0%, #e9ecfb 46%, #f2ecfb 100%);
+  animation: aurora-drift 38s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate;
+  will-change: transform;
+  transform: translate3d(0, 0, 0) scale(1);
 }
 
 body::after {
@@ -200,6 +207,36 @@ body::after {
   background:
     linear-gradient(112deg, transparent 34%, rgba(103, 232, 249, 0.42) 43%, rgba(167, 139, 250, 0.5) 50%, transparent 59%),
     linear-gradient(104deg, transparent 62%, rgba(244, 114, 182, 0.34) 69%, rgba(139, 92, 246, 0.42) 75%, transparent 83%);
+  animation: aurora-ribbon 26s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate;
+  will-change: transform, opacity;
+}
+
+/* 天幕缓慢漂移 & 光带呼吸式扫过（仅 transform / opacity，合成层内完成） */
+@keyframes aurora-drift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-2.2%, 1.4%, 0) scale(1.055);
+  }
+  100% {
+    transform: translate3d(1.6%, -1.8%, 0) scale(1.03);
+  }
+}
+
+@keyframes aurora-ribbon {
+  0% {
+    transform: rotate(-14deg) translate3d(-3%, 1%, 0) scale(1);
+    opacity: 0.52;
+  }
+  50% {
+    transform: rotate(-11deg) translate3d(1.5%, -1%, 0) scale(1.06);
+    opacity: 0.74;
+  }
+  100% {
+    transform: rotate(-9deg) translate3d(3.4%, -2%, 0) scale(1.1);
+    opacity: 0.58;
+  }
 }
 
 ::selection {
@@ -838,18 +875,25 @@ p {
   --el-button-active-bg-color: #3d3dc2;
   --el-button-active-border-color: transparent;
   background-image: var(--grad-primary);
+  background-size: 190% 190%;
+  background-position: 0% 50%;
   border-color: transparent;
   box-shadow: var(--glow-primary), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transition: background-position 0.55s var(--ease-out), box-shadow 0.26s var(--ease-out),
+    transform 0.18s var(--ease-out);
 }
 
 .el-button--primary:hover {
   background-image: var(--grad-primary-hover);
+  background-position: 100% 50%;
   border-color: transparent;
-  box-shadow: 0 12px 28px -10px rgba(91, 91, 240, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transform: translate3d(0, -1px, 0);
+  box-shadow: 0 14px 30px -10px rgba(91, 91, 240, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 .el-button--primary:active {
   background-image: linear-gradient(135deg, #4d4de0 0%, #7a6bf0 100%);
+  transform: translate3d(0, 1px, 0);
 }
 
 .el-button--primary.is-disabled,
@@ -1346,7 +1390,10 @@ p {
 }
 
 /* ==========================================================================
-   动效（一次编排，不做满屏漂浮）
+   动效系统
+   环境层：天幕漂移 / 光带呼吸（≥26s，仅 transform/opacity）
+   进入层：卡片入场、错峰浮现（480–640ms，ease-out，一次性）
+   交互层：悬浮抬升、按钮流光、导航渐变流动（160–320ms）
    ========================================================================== */
 
 @keyframes ledger-rise {
@@ -1360,21 +1407,205 @@ p {
   }
 }
 
+/* 带轻微景深模糊的玻璃入场 */
+@keyframes glass-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.985);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes float-soft {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -7px, 0);
+  }
+}
+
+@keyframes breathe-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(124, 92, 246, 0);
+    filter: brightness(1);
+  }
+  50% {
+    box-shadow: 0 0 26px 3px rgba(124, 92, 246, 0.32);
+    filter: brightness(1.06);
+  }
+}
+
+@keyframes sheen-sweep {
+  from {
+    transform: translateX(-130%) skewX(-18deg);
+  }
+  to {
+    transform: translateX(240%) skewX(-18deg);
+  }
+}
+
+@keyframes gradient-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes live-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(94, 234, 212, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(94, 234, 212, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(94, 234, 212, 0);
+  }
+}
+
 .reveal {
-  animation: ledger-rise 0.52s var(--ease-out) both;
+  animation: ledger-rise 0.56s var(--ease-out) both;
 }
 
 .reveal-1 {
-  animation-delay: 0.04s;
+  animation-delay: 0.05s;
 }
 .reveal-2 {
-  animation-delay: 0.09s;
+  animation-delay: 0.11s;
 }
 .reveal-3 {
-  animation-delay: 0.14s;
+  animation-delay: 0.17s;
 }
 .reveal-4 {
-  animation-delay: 0.19s;
+  animation-delay: 0.23s;
+}
+
+/* 玻璃入场：更明显的位移 + 景深回焦，用于页头、指标卡、主面板 */
+.rise-in {
+  animation: glass-rise var(--dur-slow) var(--ease-out) both;
+  animation-delay: var(--rise-delay, 0ms);
+}
+
+/* 错峰列表：直接给容器加 .stagger，子项按序浮现（最多 12 项编排） */
+.stagger > * {
+  animation: glass-rise var(--dur-slow) var(--ease-out) both;
+}
+
+.stagger > *:nth-child(1) {
+  animation-delay: 50ms;
+}
+.stagger > *:nth-child(2) {
+  animation-delay: 105ms;
+}
+.stagger > *:nth-child(3) {
+  animation-delay: 160ms;
+}
+.stagger > *:nth-child(4) {
+  animation-delay: 215ms;
+}
+.stagger > *:nth-child(5) {
+  animation-delay: 270ms;
+}
+.stagger > *:nth-child(6) {
+  animation-delay: 325ms;
+}
+.stagger > *:nth-child(7) {
+  animation-delay: 380ms;
+}
+.stagger > *:nth-child(8) {
+  animation-delay: 435ms;
+}
+.stagger > *:nth-child(9) {
+  animation-delay: 490ms;
+}
+.stagger > *:nth-child(10) {
+  animation-delay: 545ms;
+}
+.stagger > *:nth-child(11) {
+  animation-delay: 600ms;
+}
+.stagger > *:nth-child(12) {
+  animation-delay: 655ms;
+}
+
+/* 柔和漂浮（装饰性卡片 / 徽标） */
+.float-soft {
+  animation: float-soft 7s ease-in-out infinite;
+}
+
+/* 呼吸辉光（徽标 / 强调图标块） */
+.breathe-glow {
+  animation: breathe-glow 5.5s ease-in-out infinite;
+}
+
+/* 流动渐变（文字、彩带、强调条） */
+.gradient-flow {
+  background-size: 220% 220%;
+  animation: gradient-flow 7s ease infinite;
+}
+
+/* 呼吸状态点 */
+.live-dot {
+  animation: live-pulse 2.4s ease-out infinite;
+}
+
+/* 玻璃卡悬浮微光（仅带指针悬浮能力的设备生效） */
+@media (hover: hover) {
+  .hover-lift {
+    transition: transform 0.28s var(--ease-out), box-shadow 0.28s var(--ease-out),
+      border-color 0.28s ease;
+  }
+
+  .hover-lift:hover {
+    transform: translate3d(0, -4px, 0);
+    border-color: rgba(255, 255, 255, 1);
+    box-shadow: var(--shadow-2), 0 0 0 1px rgba(124, 92, 246, 0.08),
+      inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  }
+
+  /* 悬浮时一道高光扫过（需要元素自身有 overflow:hidden 或圆角裁切） */
+  .sheen {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .sheen::after {
+    content: "";
+    position: absolute;
+    top: -20%;
+    left: 0;
+    width: 42%;
+    height: 140%;
+    pointer-events: none;
+    background: linear-gradient(
+      100deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.0) 18%,
+      rgba(255, 255, 255, 0.5) 50%,
+      rgba(255, 255, 255, 0.0) 82%,
+      transparent 100%
+    );
+    transform: translateX(-130%) skewX(-18deg);
+    opacity: 0;
+  }
+
+  .sheen:hover::after {
+    opacity: 1;
+    animation: sheen-sweep 0.95s var(--ease-out) 1;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1383,8 +1614,14 @@ p {
   *::after {
     animation-duration: 0.001ms !important;
     animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
+  }
+
+  body::before,
+  body::after {
+    animation: none !important;
   }
 }
 
