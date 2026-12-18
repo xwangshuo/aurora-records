@@ -1,6 +1,7 @@
 import * as signalR from '@microsoft/signalr'
 import { ElNotification } from 'element-plus'
 import { TOKEN_KEY } from '@/api/http'
+import { useNotificationStore } from '@/stores/notifications'
 
 /**
  * 成绩发布实时通知（SignalR）。
@@ -27,15 +28,31 @@ export async function startRealtimeNotification(): Promise<void> {
     .configureLogging(signalR.LogLevel.Warning)
     .build()
 
-  hub.on('scorePublished', (payload: { courseName: string; message: string }) => {
-    ElNotification({
-      title: '成绩发布',
-      message: payload.message,
-      type: 'success',
-      duration: 6000,
-      customClass: 'ledger-notification',
-    })
-  })
+  hub.on(
+    'scorePublished',
+    (payload: {
+      courseId?: string
+      courseName?: string
+      message: string
+      publishedAt?: string
+    }) => {
+      // 先写入站内消息（顶部铃铛），再弹一次即时提醒
+      useNotificationStore().push({
+        title: '成绩发布',
+        message: payload.message,
+        courseId: payload.courseId,
+        courseName: payload.courseName,
+        time: payload.publishedAt,
+      })
+      ElNotification({
+        title: '成绩发布',
+        message: payload.message,
+        type: 'success',
+        duration: 6000,
+        customClass: 'ledger-notification',
+      })
+    },
+  )
 
   try {
     await hub.start()
