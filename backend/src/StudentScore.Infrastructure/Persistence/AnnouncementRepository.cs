@@ -62,38 +62,6 @@ public sealed class AnnouncementRepository(ISqlSugarClient db) : IAnnouncementRe
             new SugarParameter("@role", visibleRole));
     }
 
-    public async Task<IReadOnlyList<Announcement>> SearchVisibleAsync(
-        string keyword, string visibleRole, int max)
-    {
-        var sql = $"""
-            SELECT TOP (@max) {Columns}
-            FROM dbo.Announcement
-            WHERE Status = N'Published'
-              AND (TargetRole IS NULL OR TargetRole = @role)
-              AND (Title LIKE @kw ESCAPE '\' OR Category LIKE @kw ESCAPE '\')
-            ORDER BY IsPinned DESC, PublishedAt DESC, AnnouncementID DESC;
-            """;
-        return await db.Ado.SqlQueryAsync<Announcement>(
-            sql,
-            new SugarParameter("@max", max),
-            new SugarParameter("@role", visibleRole),
-            new SugarParameter("@kw", LikePattern(keyword)));
-    }
-
-    public async Task<IReadOnlyList<Announcement>> SearchAllAsync(string keyword, int max)
-    {
-        var sql = $"""
-            SELECT TOP (@max) {Columns}
-            FROM dbo.Announcement
-            WHERE Title LIKE @kw ESCAPE '\' OR Category LIKE @kw ESCAPE '\'
-            ORDER BY IsPinned DESC, COALESCE(PublishedAt, UpdatedAt) DESC, AnnouncementID DESC;
-            """;
-        return await db.Ado.SqlQueryAsync<Announcement>(
-            sql,
-            new SugarParameter("@max", max),
-            new SugarParameter("@kw", LikePattern(keyword)));
-    }
-
     public async Task<Announcement?> GetByIdAsync(long id)
     {
         var sql = $"SELECT {Columns} FROM dbo.Announcement WHERE AnnouncementID = @id;";

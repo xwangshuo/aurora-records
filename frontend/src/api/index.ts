@@ -21,7 +21,6 @@ import type {
   PagedResult,
   RosterImportResult,
   ScheduleSlotInput,
-  SearchResponse,
   SelectionRules,
   SystemSettings,
   Timetable,
@@ -228,12 +227,6 @@ export const dashboardApi = {
   courseAnalysis: () => request<CourseAnalysis[]>(http.get('/dashboard/course-analysis')),
   /** 学业洞察：优秀学生、预警名单、专业统计、待录课程、学业状态分布 */
   insights: () => request<DashboardInsights>(http.get('/dashboard/insights')),
-}
-
-/** 全局搜索：按当前登录角色聚合检索学生、课程、专业、账号、成绩与公告 */
-export const searchApi = {
-  search: (keyword: string, limit = 5) =>
-    request<SearchResponse>(http.get('/search', { params: { keyword, limit } })),
 }
 
 /** 教务公告：全员可读已发布公告，管理员维护全部公告 */

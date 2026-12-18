@@ -1,7 +1,6 @@
 <script setup lang="ts">
 // 课程管理：课程库查询、学分与学时统计、新增、编辑、删除
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import {
   AlarmClock,
@@ -97,10 +96,6 @@ function gradeStatusLabel(status?: string): string {
 /** 是否限制课程容量；关闭开关表示不限容量 */
 const capacityLimited = ref(false)
 
-/** 全局搜索深链：最近一次由 query.courseId 打开编辑弹窗的课程，避免重复触发 */
-const route = useRoute()
-const lastOpenedCourseId = ref('')
-
 const rules: FormRules = {
   courseId: [
     { required: true, whitespace: true, message: '请填写课程编号', trigger: 'blur' },
@@ -194,12 +189,6 @@ function formatCapacity(value?: number | null): string {
   return `${Number(value)} 人`
 }
 
-/** 安全读取路由 query：兼容 string | string[] | 空值 */
-function extractQuery(source: unknown): string {
-  if (Array.isArray(source)) return typeof source[0] === 'string' ? source[0] : ''
-  return typeof source === 'string' ? source : ''
-}
-
 /** 学分条按课程库最高学分归一化，只表达相对学分高低 */
 function creditBarWidth(value?: number | null): string {
   const num = Number(value || 0)
@@ -287,33 +276,6 @@ function openEdit(row: Course): void {
   dialogVisible.value = true
   nextTick(() => formRef.value?.clearValidate())
 }
-
-/** 按课程编号在全量课程库与当前列表中查找，命中则打开编辑弹窗 */
-function findCourse(courseId: string): Course | undefined {
-  return (
-    allCourses.value.find((course) => course.courseId === courseId) ??
-    list.value.find((course) => course.courseId === courseId)
-  )
-}
-
-/** 全局搜索深链：定位课程并打开编辑弹窗；重复触发同一课程时做标记去重 */
-function openCourseByLink(courseId: string): void {
-  if (!courseId || courseId === lastOpenedCourseId.value) return
-  const course = findCourse(courseId)
-  if (!course) return
-  lastOpenedCourseId.value = courseId
-  openEdit(course)
-}
-
-function applyCourseLink(): void {
-  openCourseByLink(extractQuery(route.query.courseId))
-}
-
-watch(() => route.query.courseId, (value) => openCourseByLink(extractQuery(value)))
-
-watch(dialogVisible, (visible) => {
-  if (!visible) lastOpenedCourseId.value = ''
-})
 
 async function handleSubmit(): Promise<void> {
   if (!formRef.value) return
@@ -454,7 +416,6 @@ async function handleSaveSchedule(): Promise<void> {
 
 onMounted(async () => {
   await Promise.all([loadData(), loadStats(), loadTeachers()])
-  applyCourseLink()
 })
 </script>
 

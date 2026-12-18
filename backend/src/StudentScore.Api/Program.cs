@@ -40,7 +40,6 @@ builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<StudentProfileService>();
 builder.Services.AddScoped<CourseStatsService>();
 builder.Services.AddScoped<MarkRosterService>();
-builder.Services.AddScoped<SearchService>();
 builder.Services.AddScoped<AnnouncementService>();
 builder.Services.AddScoped<SettingsService>();
 builder.Services.AddScoped<AuditService>();

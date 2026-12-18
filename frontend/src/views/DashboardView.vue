@@ -6,6 +6,7 @@ import {
   AlarmClock,
   ArrowRight,
   Calendar,
+  CircleCheck,
   CreditCard,
   DataAnalysis,
   Document,
@@ -15,7 +16,6 @@ import {
   Refresh,
   School,
   Tickets,
-  Trophy,
   UserFilled,
 } from '@element-plus/icons-vue'
 import * as echarts from 'echarts/core'
@@ -86,7 +86,7 @@ const myClassRows = computed(() =>
 const myClassMax = computed(() => myClassRows.value.reduce((max, row) => Math.max(max, row.value), 0))
 
 const pageDesc = computed(() => {
-  if (isStudent.value) return '学分、绩点、排名与每一门课的去向，都在这一页如实记录。'
+  if (isStudent.value) return '本人的学分、绩点与每一门课的成绩去向，都在这一页如实记录。'
   if (isTeacher.value) return '仅统计本人任课的教学班：出分进度、成绩结构与需要关注的学生，一屏掌握。'
   return '全校学籍与成绩的当前快照，按专业、课程与学生三个层面汇总。'
 })
@@ -142,7 +142,7 @@ const iconMap: Record<string, Component> = {
   pending: AlarmClock,
   gpa: Medal,
   credit: CreditCard,
-  rank: Trophy,
+  passed: CircleCheck,
 }
 
 const pendingTotal = computed(() =>
@@ -163,12 +163,13 @@ const studentCreditRaw = useCountUp(
   () => profile.value?.academic.earnedCredit ?? null,
   { decimals: 0, delay: 260 },
 )
-const studentRankRaw = useCountUp(
-  () => {
-    const academic = profile.value?.academic
-    return academic && academic.majorRank > 0 ? academic.majorRank : null
-  },
-  { decimals: 0, delay: 320, placeholder: '—' },
+/** 已通过课程数：仅由本人已出分且及格（≥60）的课程统计，不使用任何他人数据 */
+const studentPassedRaw = useCountUp(
+  () =>
+    profile.value
+      ? profile.value.courses.filter((course) => course.hasMark && course.passed).length
+      : null,
+  { decimals: 0, delay: 320 },
 )
 
 const studentCountRaw = useCountUp(
@@ -228,8 +229,7 @@ const metrics = computed<MetricItem[]>(() => {
     if (!academic) return []
     const scoreUp = academic.averageScore >= 60
     const gpaUp = academic.averageGradePoint >= 3
-    const rankTop =
-      academic.majorRank > 0 && academic.majorSize > 0 && academic.majorRank / academic.majorSize <= 0.3
+    const passedCount = profile.value?.courses.filter((course) => course.hasMark && course.passed).length ?? 0
     return [
       {
         label: '平均分',
@@ -263,18 +263,16 @@ const metrics = computed<MetricItem[]>(() => {
         delta: { tone: 'flat', text: `进度 ${progressRatio(academic.earnedCredit, academic.totalCredit)}%` },
       },
       {
-        label: '专业排名',
-        display: studentRankRaw,
-        unit: academic.majorRank > 0 ? `/ ${academic.majorSize}` : '',
-        note: academic.majorRank > 0 ? profile.value?.student.majorName ?? '' : '暂无可排名成绩',
-        icon: 'rank',
+        label: '已通过课程',
+        display: countText(studentPassedRaw),
+        unit: '门',
+        note: `已出分 ${academic.gradedCount} 门 · 挂科 ${academic.failedCount} 门`,
+        icon: 'passed',
         tone: 'is-amber',
-        delta:
-          academic.majorRank > 0
-            ? rankTop
-              ? { tone: 'up', text: '前列' }
-              : { tone: 'flat', text: '追赶中' }
-            : undefined,
+        delta: {
+          tone: passedCount > 0 ? 'up' : 'flat',
+          text: `已获 ${fmtNumber(academic.earnedCredit)} 学分`,
+        },
       },
     ]
   }
@@ -762,9 +760,9 @@ onBeforeUnmount(() => {
                   <span class="profile-fact__value">{{ profile.student.majorName ?? '—' }}</span>
                 </div>
                 <div class="profile-fact">
-                  <span class="profile-fact__label">专业排名</span>
+                  <span class="profile-fact__label">平均分</span>
                   <span class="profile-fact__value num">
-                    {{ profile.academic.majorRank > 0 ? `${profile.academic.majorRank} / ${profile.academic.majorSize}` : '—' }}
+                    {{ profile.academic.gradedCount > 0 ? fmtScore(profile.academic.averageScore) : '—' }}
                   </span>
                 </div>
                 <div class="profile-fact">

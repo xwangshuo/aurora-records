@@ -72,7 +72,7 @@ public class StudentProfileServiceTests
     // ---------------------------------------------------------------------
 
     [Fact]
-    public async Task GetMyProfileAsync_学生本人_返回基本信息学业汇总与排名()
+    public async Task GetMyProfileAsync_学生本人_返回基本信息与本人学业汇总_不含专业排名()
     {
         AsStudent("2026001");
 
@@ -93,8 +93,9 @@ public class StudentProfileServiceTests
         Assert.Equal(3.57m, academic.AverageGradePoint);    // (4.0×4 + 3.0×3) / 7 = 3.5714…
         Assert.Equal(7m, academic.TotalCredit);
         Assert.Equal(7m, academic.EarnedCredit);
-        Assert.Equal(1, academic.MajorRank);
-        Assert.Equal(3, academic.MajorSize);
+        // 学生本人视角不再返回专业排名与专业人数（避免暴露同专业他人数据）
+        Assert.Equal(0, academic.MajorRank);
+        Assert.Equal(0, academic.MajorSize);
         Assert.Equal("Good", academic.Standing);
         Assert.Equal("良好", academic.StandingLabel);
 
@@ -142,7 +143,7 @@ public class StudentProfileServiceTests
     }
 
     [Fact]
-    public async Task GetMyProfileAsync_无成绩_排名为0且状态为关注()
+    public async Task GetMyProfileAsync_无成绩_无排名且状态为关注()
     {
         AsStudent("2026003", "王五");
 
@@ -157,7 +158,7 @@ public class StudentProfileServiceTests
         Assert.Equal(7m, academic.TotalCredit);   // 计划内 2 门课的总学分
         Assert.Equal(0m, academic.EarnedCredit);
         Assert.Equal(0, academic.MajorRank);
-        Assert.Equal(3, academic.MajorSize);
+        Assert.Equal(0, academic.MajorSize);
         Assert.Equal("Attention", academic.Standing);
         Assert.Equal("关注", academic.StandingLabel);
 
@@ -220,6 +221,33 @@ public class StudentProfileServiceTests
     // ---------------------------------------------------------------------
     // 管理员查看指定学生
     // ---------------------------------------------------------------------
+
+    [Fact]
+    public async Task GetMyProfileAsync_不读取同专业他人学业汇总_响应中不含他人信息()
+    {
+        AsStudent("2026001");
+
+        var result = await _service.GetMyProfileAsync();
+
+        // 学生本人视角完全不读取全校/同专业学业汇总（不触碰他人成绩），排名与专业人数固定为 0
+        Assert.Equal(0, _marks.StudentAcademicsCalls);
+        Assert.Equal(0, result.Academic.MajorRank);
+        Assert.Equal(0, result.Academic.MajorSize);
+        Assert.Equal(85m, result.Academic.AverageScore); // 仍只由本人两门成绩推导
+
+        var json = System.Text.Json.JsonSerializer.Serialize(result);
+        Assert.DoesNotContain("2026002", json); // 同专业他人学号
+        Assert.DoesNotContain("李四", json);     // 同专业他人姓名
+        Assert.DoesNotContain("赵六", json);     // 其他专业学生
+        Assert.DoesNotContain("95", json);       // 其他专业学生均分/成绩
+        Assert.DoesNotContain("77.5", json);     // 同专业他人均分
+
+        // 管理员查看同一学生画像时仍读取汇总并保留同专业排名
+        var adminView = await _service.GetProfileAsync("2026001");
+        Assert.Equal(1, _marks.StudentAcademicsCalls);
+        Assert.Equal(1, adminView.Academic.MajorRank);
+        Assert.Equal(3, adminView.Academic.MajorSize);
+    }
 
     [Fact]
     public async Task GetProfileAsync_学生不存在_抛404()

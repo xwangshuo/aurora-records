@@ -8,7 +8,9 @@ using StudentScore.Domain.Repositories;
 namespace StudentScore.Application.Services;
 
 /// <summary>
-/// 学生学业画像服务：复用成绩单的 GPA 口径，补充专业排名、分数段分布与培养计划标记。
+/// 学生学业画像服务：复用成绩单的 GPA 口径，补充分数段分布与培养计划标记。
+/// 学生本人视角只使用本人成绩推导，不读取同专业/他人的学业汇总，也不返回专业排名（MajorRank/MajorSize 固定为 0）；
+/// 管理员查看指定学生画像时保留同专业排名。
 /// </summary>
 public sealed class StudentProfileService(
     ICurrentUser currentUser,
@@ -43,8 +45,6 @@ public sealed class StudentProfileService(
             rows = rows.Select(row => row.MaskGrade()).ToList();
         }
 
-        var academics = await marks.GetStudentAcademicsAsync();
-
         // 平均分、加权绩点、总学分/已获学分与成绩单保持同一口径。
         var gpa = GpaCalculator.Calculate(
             rows.Select(row => new CourseScore(row.Mark, row.Credit ?? 0m)));
@@ -53,14 +53,22 @@ public sealed class StudentProfileService(
         var gradedCount = rows.Count(row => row.Mark.HasValue);
         var level = AcademicStanding.Evaluate(gpa.AverageScore, failedCount, gradedCount);
 
-        // 排名基于同专业全部学生：仅统计已出分学生，均分高者名次靠前，并列共享名次。
-        var majorMembers = academics
-            .Where(row => string.Equals(row.MajorID, detail.MajorID, StringComparison.OrdinalIgnoreCase))
-            .ToList();
-        var gradedMembers = majorMembers.Where(row => row.GradedCount > 0).ToList();
-        var majorRank = gradedCount == 0
-            ? 0
-            : gradedMembers.Count(other => other.AverageScore > gpa.AverageScore) + 1;
+        // 专业排名仅管理员视角计算（基于同专业全部学生，仅统计已出分学生，均分高者名次靠前，并列共享名次）。
+        // 学生本人视角不读取他人学业汇总：MajorRank / MajorSize 保持 0，页面也不展示排名。
+        var majorRank = 0;
+        var majorSize = 0;
+        if (!maskUnpublished)
+        {
+            var academics = await marks.GetStudentAcademicsAsync();
+            var majorMembers = academics
+                .Where(row => string.Equals(row.MajorID, detail.MajorID, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            var gradedMembers = majorMembers.Where(row => row.GradedCount > 0).ToList();
+            majorRank = gradedCount == 0
+                ? 0
+                : gradedMembers.Count(other => other.AverageScore > gpa.AverageScore) + 1;
+            majorSize = majorMembers.Count;
+        }
 
         return new StudentProfileDto
         {
@@ -84,7 +92,7 @@ public sealed class StudentProfileService(
                 TotalCredit = gpa.TotalCredit,
                 EarnedCredit = gpa.EarnedCredit,
                 MajorRank = majorRank,
-                MajorSize = majorMembers.Count,
+                MajorSize = majorSize,
                 Standing = level.ToString(),
                 StandingLabel = AcademicStanding.ToLabel(level),
             },

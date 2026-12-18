@@ -538,8 +538,12 @@ internal sealed class InMemoryMarkRepository : IMarkRepository
         return Task.CompletedTask;
     }
 
+    /// <summary>GetStudentAcademicsAsync（全校/同专业学业汇总）被调用的次数，用于断言学生本人视角不读取他人数据。</summary>
+    public int StudentAcademicsCalls { get; private set; }
+
     public Task<IReadOnlyList<StudentAcademicRow>> GetStudentAcademicsAsync()
     {
+        StudentAcademicsCalls++;
         var rows = new List<StudentAcademicRow>();
         foreach (var student in Students?.Students ?? [])
         {
@@ -872,30 +876,6 @@ internal sealed class InMemoryAnnouncementRepository : IAnnouncementRepository
         return Task.FromResult<IReadOnlyList<Announcement>>(rows);
     }
 
-    public Task<IReadOnlyList<Announcement>> SearchVisibleAsync(string keyword, string visibleRole, int max)
-    {
-        var rows = Items
-            .Where(a => a.Status == "Published")
-            .Where(a => a.TargetRole is null || a.TargetRole == visibleRole)
-            .Where(a => Matches(a, keyword, null))
-            .OrderByDescending(a => a.IsPinned)
-            .ThenByDescending(a => a.PublishedAt ?? DateTime.MinValue)
-            .Take(max)
-            .ToList();
-        return Task.FromResult<IReadOnlyList<Announcement>>(rows);
-    }
-
-    public Task<IReadOnlyList<Announcement>> SearchAllAsync(string keyword, int max)
-    {
-        var rows = Items
-            .Where(a => Matches(a, keyword, null))
-            .OrderByDescending(a => a.IsPinned)
-            .ThenByDescending(a => a.PublishedAt ?? a.UpdatedAt)
-            .Take(max)
-            .ToList();
-        return Task.FromResult<IReadOnlyList<Announcement>>(rows);
-    }
-
     public Task<Announcement?> GetByIdAsync(long id) =>
         Task.FromResult(Items.FirstOrDefault(a => a.AnnouncementID == id));
 
@@ -993,37 +973,3 @@ internal sealed class FakeAnnouncementPublisher : IAnnouncementPublisher
     }
 }
 
-/// <summary>内存版全局搜索仓储。</summary>
-internal sealed class InMemorySearchRepository : ISearchRepository
-{
-    public List<SearchStudentRow> Students { get; } = [];
-
-    public List<SearchCourseRow> Courses { get; } = [];
-
-    public List<SearchMajorRow> Majors { get; } = [];
-
-    public List<SearchUserRow> Accounts { get; } = [];
-
-    public Task<IReadOnlyList<SearchStudentRow>> SearchStudentsAsync(string keyword, int max) =>
-        Task.FromResult<IReadOnlyList<SearchStudentRow>>(Students
-            .Where(s => Contains(s.Sno, keyword) || Contains(s.Name, keyword) || Contains(s.MajorName, keyword))
-            .Take(max).ToList());
-
-    public Task<IReadOnlyList<SearchCourseRow>> SearchCoursesAsync(string keyword, int max) =>
-        Task.FromResult<IReadOnlyList<SearchCourseRow>>(Courses
-            .Where(c => Contains(c.CourseID, keyword) || Contains(c.CourseName, keyword))
-            .Take(max).ToList());
-
-    public Task<IReadOnlyList<SearchMajorRow>> SearchMajorsAsync(string keyword, int max) =>
-        Task.FromResult<IReadOnlyList<SearchMajorRow>>(Majors
-            .Where(m => Contains(m.MajorID, keyword) || Contains(m.MajorName, keyword))
-            .Take(max).ToList());
-
-    public Task<IReadOnlyList<SearchUserRow>> SearchAccountsAsync(string keyword, int max) =>
-        Task.FromResult<IReadOnlyList<SearchUserRow>>(Accounts
-            .Where(u => Contains(u.LoginName, keyword) || Contains(u.Name, keyword))
-            .Take(max).ToList());
-
-    private static bool Contains(string? source, string keyword) =>
-        source is not null && source.Contains(keyword, StringComparison.OrdinalIgnoreCase);
-}

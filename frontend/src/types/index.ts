@@ -412,43 +412,6 @@ export interface ScheduleSlotInput {
   weekRange: string
 }
 
-/* ===================== 全局搜索 ===================== */
-
-/** 全局搜索单条结果 */
-export interface SearchItem {
-  /** 结果唯一标识（DOM key 用），例如 student:2026001 */
-  id: string
-  /** 主标题，如学生姓名、课程名、公告标题 */
-  title: string
-  /** 副标题，如「软件工程 · 2026001」「3 学分 · 48 学时」 */
-  subtitle: string
-  /** 右侧增强信息（可为空） */
-  meta?: string | null
-  /** 点击后跳转的路由路径 */
-  route: string
-  /** 点击后附加的查询参数，如 { sno: '2026001' } */
-  query?: Record<string, string> | null
-}
-
-/** 全局搜索结果分组 */
-export interface SearchGroup {
-  /** 分组键：student / course / major / account / score / announcement */
-  key: string
-  /** 分组显示名，如「学生档案」 */
-  label: string
-  /** 该分组实际命中总数（可能大于 items.length） */
-  total: number
-  items: SearchItem[]
-}
-
-/** 全局搜索响应 */
-export interface SearchResponse {
-  keyword: string
-  /** 本次返回的结果条目总数 */
-  total: number
-  groups: SearchGroup[]
-}
-
 /* ===================== 教务公告 ===================== */
 
 /** 公告状态：草稿 / 已发布 / 已撤回 */

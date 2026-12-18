@@ -144,13 +144,28 @@ async function bodyText(page) {
   return (await page.locator('body').innerText()).replace(/\s+/g, ' ')
 }
 
-async function searchAndWait(page, keyword) {
+// v10 起顶栏全局搜索已移除：断言无搜索框、无搜索/命令弹窗、Ctrl+K 不再触发弹窗
+async function checkNoGlobalSearch(page, tag) {
+  const before = await page.evaluate(() => ({
+    searchPill: document.querySelectorAll('.search-pill').length,
+    commandDialog: document.querySelectorAll('.command-dialog, .global-search').length,
+    topbarText: (document.querySelector('.topbar')?.textContent || '').replace(/\s+/g, ' ').trim(),
+  }))
   await page.keyboard.press('Control+K')
-  const input = page.locator('.command-dialog input, .global-search input, [role="dialog"] input').first()
-  await input.waitFor({ state: 'visible', timeout: 5000 })
-  await input.fill(keyword)
-  await page.waitForTimeout(900)
-  return input
+  await page.waitForTimeout(450)
+  const after = await page.evaluate(() => ({
+    commandDialog: document.querySelectorAll('.command-dialog, .global-search').length,
+    dialogInputs: document.querySelectorAll('.command-dialog input, .global-search input').length,
+  }))
+  check(
+    `${tag}：顶栏已无全局搜索框，Ctrl+K 不再弹出搜索/命令面板`,
+    before.searchPill === 0 &&
+      before.commandDialog === 0 &&
+      after.commandDialog === 0 &&
+      after.dialogInputs === 0 &&
+      !/搜索学生|搜索课程|Ctrl\s*K/i.test(before.topbarText),
+    JSON.stringify({ before, after }),
+  )
 }
 
 try {
@@ -213,12 +228,12 @@ try {
     JSON.stringify({ inputDisabled: t2InputDisabled, importDisabled: t2ImportDisabled, saveDisabled: t2SaveDisabled }),
   )
 
-  // 深链访问非本人课程 → 不会载入他人教学班（仍停留在本人课程）
+  // 深链访问非本人课程 → 不会载入他人教学班（v10 移除搜索后不再支持 courseId 深链，仍停留在本人课程）
   await tp.goto(`${WEB}/#/score/entry?courseId=10000001`, { waitUntil: 'load' })
   await settle(tp, 1000)
   const t2Deep = await bodyText(tp)
   check(
-    '教师 1002 通过深链 courseId=10000001 访问非任课课程：不加载他人课程（页面不出现 C语言程序设计）',
+    '教师 1002 访问带 courseId=10000001 的地址：不加载他人课程（页面不出现 C语言程序设计）',
     !t2Deep.includes('C语言程序设计'),
     t2Deep.slice(0, 200),
   )
@@ -237,18 +252,11 @@ try {
     t2Timetable.slice(0, 240),
   )
 
-  // 全局搜索：只命中本人课程
+  // 顶栏全局搜索已移除：教师端同样无搜索框、Ctrl+K 不弹窗
   await tp.goto(`${WEB}/#/dashboard`, { waitUntil: 'load' })
   await settle(tp, 700)
-  await searchAndWait(tp, '数据')
-  const t2Search = await tp.locator('.command-dialog').innerText().catch(() => '')
-  await shot(tp, '04-教师1002-全局搜索-仅本人课程.png')
-  check(
-    '教师 1002 搜索「数据」：仅命中本人课程 数据库原理（我的课程（成绩录入）），不含他人课程 数据结构',
-    t2Search.includes('我的课程（成绩录入）') && t2Search.includes('数据库原理') && !t2Search.includes('数据结构'),
-    t2Search.slice(0, 200),
-  )
-  await tp.keyboard.press('Escape').catch(() => {})
+  await checkNoGlobalSearch(tp, '教师 1002')
+  await shot(tp, '04-教师1002-工作台-无顶栏搜索.png')
 
   // 直接输入管理员路由：前端守卫重定向
   await tp.goto(`${WEB}/#/basic/student`, { waitUntil: 'load' })
@@ -290,6 +298,24 @@ try {
       !sDash.includes('在册学生') &&
       !sDash.includes('教学班平均分'),
     sDash.slice(0, 220),
+  )
+  check(
+    '学生工作台不出现「专业排名」「共 30 人」等他人对比口径',
+    !sDash.includes('专业排名') && !/共\s*30\s*人/.test(sDash) && sDash.includes('已通过课程') && sDash.includes('平均分'),
+    sDash.slice(0, 260),
+  )
+
+  await sp.goto(`${WEB}/#/score/transcript`, { waitUntil: 'load' })
+  await settle(sp, 1000)
+  const sTranscript = await bodyText(sp)
+  await shot(sp, '06b-学生2026001-成绩单-无排名.png')
+  check(
+    '学生成绩单不出现「专业排名」「共 30 人」等他人对比口径，展示学业状态与本人平均分',
+    !sTranscript.includes('专业排名') &&
+      !/共\s*30\s*人/.test(sTranscript) &&
+      sTranscript.includes('学业状态') &&
+      sTranscript.includes('本人平均分'),
+    sTranscript.slice(0, 260),
   )
 
   // 选课中心：先修未通过课程被标记并禁用选课

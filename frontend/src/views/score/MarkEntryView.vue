@@ -2,8 +2,8 @@
 // 录入成绩（教师/管理员）：
 // 选择课程后载入选课学生名单，逐行录入 0-100 整数成绩，批量保存。
 // 切换课程或离开页面前，若存在未保存修改会先确认。
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { onBeforeRouteLeave, useRoute } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Check,
@@ -42,15 +42,6 @@ const coursesError = ref(false)
 const courses = ref<MarkCourse[]>([])
 const currentCourseId = ref('')
 const loadedCourseId = ref('')
-
-/** 全局搜索深链：路由 query.courseId 定位课程并加载花名册 */
-const route = useRoute()
-
-/** 安全读取路由 query：兼容 string | string[] | 空值 */
-function extractQuery(source: unknown): string {
-  if (Array.isArray(source)) return typeof source[0] === 'string' ? source[0] : ''
-  return typeof source === 'string' ? source : ''
-}
 
 const studentsLoading = ref(false)
 const studentsError = ref(false)
@@ -321,11 +312,7 @@ async function loadCourses(): Promise<void> {
   coursesError.value = false
   try {
     courses.value = await markApi.courses()
-    const targetCourseId = extractQuery(route.query.courseId)
-    if (targetCourseId && courses.value.some((course) => course.courseId === targetCourseId)) {
-      // 深链指定课程：自动选中并在后续逻辑中加载其花名册
-      currentCourseId.value = targetCourseId
-    } else if (!courses.value.some((course) => course.courseId === currentCourseId.value)) {
+    if (!courses.value.some((course) => course.courseId === currentCourseId.value)) {
       currentCourseId.value = courses.value[0]?.courseId ?? ''
       loadedCourseId.value = ''
     }
@@ -441,16 +428,6 @@ async function handleCourseChange(nextId: string): Promise<void> {
 
   await Promise.all([loadStudents(nextId), loadCourseStats(nextId)])
 }
-
-/** 深链变化：课程列表就绪后自动选中目标课程并加载花名册；同一课程不重复加载 */
-watch(() => route.query.courseId, (value) => {
-  const target = extractQuery(value)
-  if (!target) return
-  const exists = courses.value.some((course) => course.courseId === target)
-  if (exists && target !== currentCourseId.value) {
-    void handleCourseChange(target)
-  }
-})
 
 /** 恢复为上次保存的成绩 */
 async function handleReset(): Promise<void> {
