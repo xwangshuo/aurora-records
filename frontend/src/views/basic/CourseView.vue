@@ -2,7 +2,18 @@
 // 课程管理：课程库查询、学分与学时统计、新增、编辑、删除
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
-import { Calendar, Notebook, Plus, Refresh, Search } from '@element-plus/icons-vue'
+import {
+  Calendar,
+  ChatDotRound,
+  Collection,
+  DataAnalysis,
+  Grid,
+  Notebook,
+  Plus,
+  Refresh,
+  Search,
+  Setting,
+} from '@element-plus/icons-vue'
 import { courseApi, scheduleApi } from '@/api'
 import type { Course, ScheduleSlotInput } from '@/types'
 
@@ -136,6 +147,18 @@ function creditBarWidth(value?: number | null): string {
   const num = Number(value || 0)
   if (!Number.isFinite(num) || maxCredit.value <= 0) return '0%'
   return `${Math.min(100, Math.max(0, (num / maxCredit.value) * 100))}%`
+}
+
+/** 卡片图标与渐变色轮换：紫 / 青 / 粉 / 薄荷 / 琥珀 */
+const cardIcons = [Notebook, DataAnalysis, ChatDotRound, Grid, Setting, Collection]
+const cardGradients = ['is-violet', 'is-cyan', 'is-pink', 'is-mint', 'is-amber']
+
+function cardIcon(index: number) {
+  return cardIcons[index % cardIcons.length]
+}
+
+function cardGradient(index: number) {
+  return cardGradients[index % cardGradients.length]
 }
 
 async function loadData(): Promise<void> {
@@ -404,104 +427,103 @@ onMounted(() => {
       <span class="text-soft num filter-count">共 {{ total }} 条</span>
     </div>
 
-    <section class="panel panel--flush reveal reveal-2">
-      <div class="panel__head">
-        <div class="panel__titles">
-          <h2 class="panel__title">课程目录</h2>
-          <p class="panel__sub">按课程编号升序 · 学分条按课程库最高学分归一化</p>
-        </div>
-        <div class="panel__actions">
-          <span class="text-soft panel-note">学时与学分用于培养计划核算</span>
-        </div>
-      </div>
+    <div v-if="firstLoading" class="skeleton-wrap">
+      <el-skeleton :rows="4" animated />
+    </div>
 
-      <div v-if="firstLoading" class="skeleton-wrap">
-        <el-skeleton :rows="4" animated />
-      </div>
+    <div v-else-if="list.length === 0" class="empty-block reveal reveal-2">
+      <span class="empty-block__icon">
+        <el-icon><Notebook /></el-icon>
+      </span>
+      <p class="empty-block__title">
+        {{ hasFilter ? '没有匹配的课程' : '课程库还是空的' }}
+      </p>
+      <p class="empty-block__desc">
+        {{
+          hasFilter
+            ? '换个课程编号或名称再试，或清空当前搜索条件。'
+            : '新建第一门课程后，这里会记录学时、学分与排课情况。'
+        }}
+      </p>
+      <el-button v-if="hasFilter" link type="primary" @click="handleReset">
+        清空搜索条件
+      </el-button>
+      <el-button v-else link type="primary" :icon="Plus" @click="openCreate">
+        新建课程
+      </el-button>
+    </div>
 
-      <div v-else-if="list.length === 0" class="empty-block">
-        <span class="empty-block__icon">
-          <el-icon><Notebook /></el-icon>
-        </span>
-        <p class="empty-block__title">
-          {{ hasFilter ? '没有匹配的课程' : '课程库还是空的' }}
-        </p>
-        <p class="empty-block__desc">
-          {{
-            hasFilter
-              ? '换个课程编号或名称再试，或清空当前搜索条件。'
-              : '新建第一门课程后，这里会记录学时、学分与排课情况。'
-          }}
-        </p>
-        <el-button v-if="hasFilter" link type="primary" @click="handleReset">
-          清空搜索条件
-        </el-button>
-        <el-button v-else link type="primary" :icon="Plus" @click="openCreate">
-          新建课程
-        </el-button>
-      </div>
-
-      <template v-else>
-        <el-table v-loading="loading" :data="list" row-key="courseId" style="width: 100%">
-          <el-table-column label="课程编号" width="150">
-            <template #default="{ row }">
-              <span class="num cell-code">{{ row.courseId }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="课程名称" min-width="260">
-            <template #default="{ row }">
-              <span class="cell-name">{{ row.courseName }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="学时" width="100" align="right" header-align="right">
-            <template #default="{ row }">
-              <span class="num cell-hours">{{ formatHours(row.hours) }}</span>
-              <span class="cell-unit">学时</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="学分" width="170">
-            <template #default="{ row }">
-              <div class="credit-cell">
-                <div class="credit-cell__top">
-                  <span class="num credit-cell__value">{{ formatCredit(row.credit) }}</span>
-                  <span class="credit-cell__unit">分</span>
-                </div>
-                <span class="score-bar">
-                  <span
-                    class="score-bar__fill"
-                    :style="{ width: creditBarWidth(row.credit) }"
-                  />
-                </span>
-              </div>
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" width="210" align="right" header-align="right" fixed="right">
-            <template #default="{ row }">
+    <template v-else>
+      <div v-loading="loading" class="course-grid">
+        <article v-for="(row, index) in list" :key="row.courseId" class="course-card">
+          <div class="course-card__head">
+            <span class="course-card__icon" :class="cardGradient(index)">
+              <el-icon :size="26"><component :is="cardIcon(index)" /></el-icon>
+            </span>
+            <div class="course-card__titles">
+              <div class="course-card__name">{{ row.courseName }}</div>
+              <div class="course-card__code num">{{ row.courseId }}</div>
+              <span class="pill pill--neutral course-card__type">课程</span>
+            </div>
+            <div class="course-card__ops">
               <el-button link type="primary" :icon="Calendar" @click="openSchedule(row)">排课</el-button>
               <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
               <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
+            </div>
+          </div>
 
-        <div class="pagination-bar">
-          <span class="text-soft num pagination-hint">
-            显示第 {{ rangeText }} 条，共 {{ total }} 条
-          </span>
-          <el-pagination
-            v-model:current-page="query.page"
-            v-model:page-size="query.pageSize"
-            background
-            :total="total"
-            :page-sizes="[10, 20, 50]"
-            :pager-count="5"
-            layout="prev, pager, next, sizes"
-            @current-change="loadData"
-            @size-change="handleSearch"
-          />
-        </div>
-      </template>
-    </section>
+          <div class="course-card__meta">
+            <div class="meta-item">
+              <span class="meta-item__label">学分</span>
+              <span class="meta-item__value num">{{ formatCredit(row.credit) }}</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-item__label">学时</span>
+              <span class="meta-item__value num">{{ formatHours(row.hours) }}</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-item__label">课程编号</span>
+              <span class="meta-item__value num">{{ row.courseId }}</span>
+            </div>
+          </div>
+
+          <div class="course-card__credit">
+            <div class="course-card__credit-top">
+              <span class="score-bar">
+                <span
+                  class="score-bar__fill"
+                  :style="{ width: creditBarWidth(row.credit) }"
+                />
+              </span>
+              <span class="course-card__credit-pct num">
+                {{ formatCredit(row.credit) }} 分
+              </span>
+            </div>
+          </div>
+
+          <button type="button" class="course-card__cta" @click="openSchedule(row)">
+            进入管理
+          </button>
+        </article>
+      </div>
+
+      <div class="pagination-bar">
+        <span class="text-soft num pagination-hint">
+          显示第 {{ rangeText }} 条，共 {{ total }} 条
+        </span>
+        <el-pagination
+          v-model:current-page="query.page"
+          v-model:page-size="query.pageSize"
+          background
+          :total="total"
+          :page-sizes="[10, 20, 50]"
+          :pager-count="5"
+          layout="prev, pager, next, sizes"
+          @current-change="loadData"
+          @size-change="handleSearch"
+        />
+      </div>
+    </template>
 
     <el-dialog
       v-model="dialogVisible"
@@ -697,63 +719,201 @@ onMounted(() => {
   font-size: 12px;
 }
 
-.panel-note {
-  font-size: 12px;
-}
-
-.pagination-hint {
-  margin-right: auto;
-  font-size: 12px;
-}
-
 .skeleton-wrap {
   padding: 22px;
 }
 
-.cell-code {
-  letter-spacing: 0.05em;
+/* 课程卡片网格：3 列，卡片等高，无横向溢出 */
+.course-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  align-items: stretch;
+}
+
+.course-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 20px 18px;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow-1), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transition: box-shadow 0.18s ease, transform 0.18s var(--ease-out);
+}
+
+.course-card:hover {
+  box-shadow: var(--shadow-2), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transform: translateY(-2px);
+}
+
+.course-card__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.course-card__icon {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  flex-shrink: 0;
+  border-radius: 18px;
+  color: #ffffff;
+  background: var(--grad-violet);
+  box-shadow: 0 12px 22px -10px rgba(139, 92, 246, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.course-card__icon.is-violet {
+  background: var(--grad-violet);
+}
+
+.course-card__icon.is-cyan {
+  background: var(--grad-cyan);
+  box-shadow: 0 12px 22px -10px rgba(59, 130, 246, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.course-card__icon.is-pink {
+  background: var(--grad-pink);
+  box-shadow: 0 12px 22px -10px rgba(244, 114, 182, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.course-card__icon.is-mint {
+  background: var(--grad-mint);
+  box-shadow: 0 12px 22px -10px rgba(16, 185, 129, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.course-card__icon.is-amber {
+  background: var(--grad-amber);
+  box-shadow: 0 12px 22px -10px rgba(251, 146, 60, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.course-card__titles {
+  min-width: 0;
+  flex: 1;
+}
+
+.course-card__name {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--ink);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.course-card__code {
+  margin-top: 3px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--ink-4);
+}
+
+.course-card__type {
+  margin-top: 8px;
+  height: 20px;
+  padding: 0 10px;
+  font-size: 11px;
+  color: var(--jade-strong);
+  background: var(--brass-soft);
+  border-color: #ddd4ff;
+}
+
+.course-card__ops {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  max-width: 128px;
+  flex-shrink: 0;
+}
+
+.course-card__ops .el-button {
+  height: 26px;
+  padding: 0 5px;
+  font-size: 12px;
+}
+
+.course-card__meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+}
+
+.meta-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.meta-item__label {
+  font-size: 11.5px;
+  color: var(--ink-4);
+}
+
+.meta-item__value {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.course-card__credit-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.course-card__credit-top .score-bar {
+  flex: 1;
+}
+
+.course-card__credit-pct {
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--ink-2);
 }
 
-.cell-name {
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.cell-hours {
+.course-card__cta {
+  margin-top: auto;
+  width: 100%;
+  padding: 11px 16px;
+  border: none;
+  border-radius: var(--radius-m);
   font-family: var(--font-serif);
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #ffffff;
+  cursor: pointer;
+  background: linear-gradient(120deg, #7c5cf6 0%, #5b6cf5 46%, #22b8cf 100%);
+  box-shadow: var(--glow-primary), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transition: filter 0.18s ease, transform 0.12s ease;
 }
 
-.cell-unit {
-  margin-left: 3px;
-  font-size: 11.5px;
-  color: var(--ink-4);
+.course-card__cta:hover {
+  filter: brightness(1.06);
 }
 
-.credit-cell {
-  min-width: 120px;
-}
-
-.credit-cell__top {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-  margin-bottom: 5px;
-}
-
-.credit-cell__value {
-  font-family: var(--font-serif);
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.credit-cell__unit {
-  font-size: 11.5px;
-  color: var(--ink-4);
+.course-card__cta:active {
+  transform: translateY(1px);
 }
 
 .dialog-lead {
@@ -830,5 +990,27 @@ onMounted(() => {
   font-size: 11.5px;
   line-height: 1.6;
   color: var(--ink-4);
+}
+
+.pagination-hint {
+  margin-right: auto;
+  font-size: 12px;
+}
+
+@media (max-width: 1180px) {
+  .course-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .course-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .course-card__ops {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
 }
 </style>
