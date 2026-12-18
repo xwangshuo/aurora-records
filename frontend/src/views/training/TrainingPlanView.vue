@@ -2,7 +2,19 @@
 // 教学计划：按专业维护培养计划课程、批量排课、查看已选学生与成绩
 import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Collection, Plus, Refresh, School, Search, UserFilled } from '@element-plus/icons-vue'
+import {
+  ChatDotRound,
+  Collection,
+  DataAnalysis,
+  Grid,
+  Notebook,
+  Plus,
+  Refresh,
+  School,
+  Search,
+  Setting,
+  UserFilled,
+} from '@element-plus/icons-vue'
 import { courseApi, majorApi, studentApi, trainingPlanApi } from '@/api'
 import type { Course, Major, StudentItem, TrainingPlanCourse, TrainingPlanStudent } from '@/types'
 
@@ -67,6 +79,18 @@ const unselectedCourses = computed(
   () => list.value.filter((row) => row.studentCount === 0).length,
 )
 
+/** 卡片图标与渐变色轮换：紫 / 青 / 粉 / 薄荷 / 琥珀 */
+const cardIcons = [Notebook, DataAnalysis, ChatDotRound, Grid, Setting, Collection]
+const cardGradients = ['is-violet', 'is-cyan', 'is-pink', 'is-mint', 'is-amber']
+
+function cardIcon(index: number) {
+  return cardIcons[index % cardIcons.length]
+}
+
+function cardGradient(index: number) {
+  return cardGradients[index % cardGradients.length]
+}
+
 const addVisible = ref(false)
 const allCourses = ref<Course[]>([])
 const courseLoading = ref(false)
@@ -104,10 +128,6 @@ function formatCredit(value?: number | null): string {
 function formatDate(value?: string | null): string {
   if (!value || value.startsWith('0001')) return '—'
   return value.slice(0, 10)
-}
-
-function indexMethod(index: number): number {
-  return (page.value - 1) * pageSize.value + index + 1
 }
 
 function existingLabel(courseId: string): string {
@@ -325,38 +345,50 @@ onMounted(async () => {
     </header>
 
     <section class="metric-strip reveal" style="--cols: 4">
-      <div class="metric">
-        <div class="metric__label">计划课程</div>
-        <div class="metric__value num">
-          {{ currentMajorId ? list.length : '—'
-          }}<span v-if="currentMajorId" class="metric__unit">门</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-violet"><el-icon><Notebook /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">计划课程</span></div>
+          <div class="metric__value num">
+            {{ currentMajorId ? list.length : '—'
+            }}<span v-if="currentMajorId" class="metric__unit">门</span>
+          </div>
+          <div class="metric__note">当前专业培养计划的课程数</div>
         </div>
-        <div class="metric__note">当前专业培养计划的课程数</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">计划学分</div>
-        <div class="metric__value num">
-          {{ currentMajorId ? formatCredit(plannedCredits) : '—'
-          }}<span v-if="currentMajorId" class="metric__unit">分</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-pink"><el-icon><Tickets /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">计划学分</span></div>
+          <div class="metric__value num">
+            {{ currentMajorId ? formatCredit(plannedCredits) : '—'
+            }}<span v-if="currentMajorId" class="metric__unit">分</span>
+          </div>
+          <div class="metric__note">计划内课程学分合计</div>
         </div>
-        <div class="metric__note">计划内课程学分合计</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">计划学时</div>
-        <div class="metric__value num">
-          {{ currentMajorId ? plannedHours : '—'
-          }}<span v-if="currentMajorId" class="metric__unit">学时</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-cyan"><el-icon><AlarmClock /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">计划学时</span></div>
+          <div class="metric__value num">
+            {{ currentMajorId ? plannedHours : '—'
+            }}<span v-if="currentMajorId" class="metric__unit">学时</span>
+          </div>
+          <div class="metric__note">计划内课程学时合计</div>
         </div>
-        <div class="metric__note">计划内课程学时合计</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">选课人次</div>
-        <div class="metric__value num">
-          {{ currentMajorId ? plannedSelections : '—'
-          }}<span v-if="currentMajorId" class="metric__unit">人次</span>
-        </div>
-        <div class="metric__note">
-          {{ currentMajorId ? `${unselectedCourses} 门课程暂无学生` : '选择专业后统计' }}
+      <div class="metric metric--rich">
+        <span class="metric__icon is-mint"><el-icon><UserFilled /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">选课人次</span></div>
+          <div class="metric__value num">
+            {{ currentMajorId ? plannedSelections : '—'
+            }}<span v-if="currentMajorId" class="metric__unit">人次</span>
+          </div>
+          <div class="metric__note">
+            {{ currentMajorId ? `${unselectedCourses} 门课程暂无学生` : '选择专业后统计' }}
+          </div>
         </div>
       </div>
     </section>
@@ -440,67 +472,56 @@ onMounted(async () => {
       </div>
 
       <template v-else>
-        <el-table v-loading="loading" :data="pagedRows" row-key="courseId" style="width: 100%">
-          <el-table-column
-            type="index"
-            label="序"
-            width="64"
-            align="center"
-            :index="indexMethod"
-          />
-          <el-table-column label="课程编号" width="130">
-            <template #default="{ row }">
-              <span class="num cell-code">{{ row.courseId }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="课程名称" min-width="220">
-            <template #default="{ row }">
-              <span class="cell-name">{{ row.courseName }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="学时" width="96" align="right" header-align="right">
-            <template #default="{ row }">
-              <span class="num cell-number">{{ row.hours }}</span>
-              <span class="cell-unit">学时</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="学分" width="96" align="right" header-align="right">
-            <template #default="{ row }">
-              <span class="num cell-number">{{ formatCredit(row.credit) }}</span>
-              <span class="cell-unit">分</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="选课人数" width="150">
-            <template #default="{ row }">
+        <div v-loading="loading" class="plan-grid">
+          <article v-for="(row, index) in pagedRows" :key="row.courseId" class="plan-card">
+            <div class="plan-card__head">
+              <span class="plan-card__icon" :class="cardGradient(index)">
+                <el-icon :size="26"><component :is="cardIcon(index)" /></el-icon>
+              </span>
+              <div class="plan-card__titles">
+                <div class="plan-card__name">{{ row.courseName }}</div>
+                <div class="plan-card__code num">{{ row.courseId }}</div>
+                <span
+                  class="pill"
+                  :class="row.studentCount > 0 ? 'pill--success' : 'pill--neutral'"
+                >
+                  <span class="pill__dot" />{{ row.studentCount > 0 ? '已有学生' : '未排课' }}
+                </span>
+              </div>
+            </div>
+
+            <div class="plan-card__meta">
+              <div class="meta-item">
+                <span class="meta-item__label">学分</span>
+                <span class="meta-item__value num">{{ formatCredit(row.credit) }}</span>
+              </div>
+              <div class="meta-item">
+                <span class="meta-item__label">学时</span>
+                <span class="meta-item__value num">{{ row.hours }}</span>
+              </div>
+              <div class="meta-item">
+                <span class="meta-item__label">选课人数</span>
+                <span class="meta-item__value num">
+                  {{ row.studentCount > 0 ? row.studentCount : '0' }}
+                </span>
+              </div>
+            </div>
+
+            <div class="plan-card__ops">
               <el-button
                 v-if="row.studentCount > 0"
                 link
                 type="primary"
-                class="count-link"
                 @click="openStudents(row)"
               >
-                <span class="num count-link__num">{{ row.studentCount }}</span>
-                <span class="count-link__unit">人</span>
-              </el-button>
-              <span v-else class="text-soft num zero-count">0 人</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" width="130" align="right" header-align="right" fixed="right">
-            <template #default="{ row }">
-              <el-button
-                link
-                type="primary"
-                :disabled="row.studentCount === 0"
-                @click="openStudents(row)"
-              >
-                名单
+                查看名单
               </el-button>
               <el-button link type="danger" @click="handleRemoveCourse(row)">
-                移除
+                移除课程
               </el-button>
-            </template>
-          </el-table-column>
-        </el-table>
+            </div>
+          </article>
+        </div>
 
         <div class="pagination-bar">
           <span class="text-soft num pagination-hint">
@@ -725,6 +746,143 @@ onMounted(async () => {
   padding: 22px;
 }
 
+/* 培养计划卡片网格 */
+.plan-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  align-items: stretch;
+  padding: 20px 24px;
+}
+
+.plan-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow-1), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transition: box-shadow 0.18s ease, transform 0.18s var(--ease-out);
+}
+
+.plan-card:hover {
+  box-shadow: var(--shadow-2), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transform: translateY(-2px);
+}
+
+.plan-card__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.plan-card__icon {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  flex-shrink: 0;
+  border-radius: 18px;
+  color: #ffffff;
+  background: var(--grad-violet);
+  box-shadow: 0 12px 22px -10px rgba(139, 92, 246, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.plan-card__icon.is-violet {
+  background: var(--grad-violet);
+}
+
+.plan-card__icon.is-cyan {
+  background: var(--grad-cyan);
+  box-shadow: 0 12px 22px -10px rgba(59, 130, 246, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.plan-card__icon.is-pink {
+  background: var(--grad-pink);
+  box-shadow: 0 12px 22px -10px rgba(244, 114, 182, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.plan-card__icon.is-mint {
+  background: var(--grad-mint);
+  box-shadow: 0 12px 22px -10px rgba(16, 185, 129, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.plan-card__icon.is-amber {
+  background: var(--grad-amber);
+  box-shadow: 0 12px 22px -10px rgba(251, 146, 60, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.plan-card__titles {
+  min-width: 0;
+  flex: 1;
+}
+
+.plan-card__name {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--ink);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.plan-card__code {
+  margin-top: 3px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--ink-4);
+}
+
+.plan-card__titles .pill {
+  margin-top: 8px;
+}
+
+.plan-card__meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+}
+
+.meta-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.meta-item__label {
+  font-size: 11.5px;
+  color: var(--ink-4);
+}
+
+.meta-item__value {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-card__ops {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: auto;
+}
+
 .cell-code {
   letter-spacing: 0.05em;
   color: var(--ink-2);
@@ -746,25 +904,6 @@ onMounted(async () => {
   margin-left: 3px;
   font-size: 11.5px;
   color: var(--ink-4);
-}
-
-.count-link {
-  gap: 3px;
-}
-
-.count-link__num {
-  font-family: var(--font-serif);
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.count-link__unit {
-  font-size: 11.5px;
-  color: var(--ink-3);
-}
-
-.zero-count {
-  font-size: 12px;
 }
 
 .dialog-lead {
@@ -866,5 +1005,18 @@ onMounted(async () => {
   font-size: 19px;
   font-weight: 600;
   color: var(--ink);
+}
+
+@media (max-width: 1180px) {
+  .plan-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .plan-grid {
+    grid-template-columns: 1fr;
+    padding: 16px;
+  }
 }
 </style>

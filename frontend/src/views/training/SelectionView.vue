@@ -2,7 +2,19 @@
 // 选课（学生）：已选课程与可选课程双区展示，计划内课程优先，已出分课程不可退选。
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Checked, Notebook, Refresh } from '@element-plus/icons-vue'
+import {
+  ChatDotRound,
+  Checked,
+  Collection,
+  DataAnalysis,
+  Grid,
+  Medal,
+  Notebook,
+  Refresh,
+  School,
+  Setting,
+  Tickets,
+} from '@element-plus/icons-vue'
 import { selectionApi } from '@/api'
 import type { AvailableCourse, MySelection } from '@/types'
 
@@ -58,6 +70,18 @@ const planAvailableCredit = computed(() =>
     .filter((item) => item.inPlan)
     .reduce((sum, item) => sum + (Number(item.credit) || 0), 0)
 )
+
+/** 卡片图标与渐变色轮换：紫 / 青 / 粉 / 薄荷 / 琥珀 */
+const cardIcons = [Notebook, DataAnalysis, ChatDotRound, Grid, Setting, Collection]
+const cardGradients = ['is-violet', 'is-cyan', 'is-pink', 'is-mint', 'is-amber']
+
+function cardIcon(index: number) {
+  return cardIcons[index % cardIcons.length]
+}
+
+function cardGradient(index: number) {
+  return cardGradients[index % cardGradients.length]
+}
 
 /** 加载已选课程 */
 async function loadMy(): Promise<void> {
@@ -162,7 +186,7 @@ onMounted(refreshAll)
     <header class="page-head">
       <div class="page-head__main">
         <span class="eyebrow-line">学籍档案 · 选课</span>
-        <h1 class="page-head__title">选课</h1>
+        <h1 class="page-head__title">选课中心</h1>
         <p class="page-head__desc">
           已选课程与可选课程分开列示；教学计划内课程优先展示，已出分课程不可退选。
         </p>
@@ -179,33 +203,45 @@ onMounted(refreshAll)
     </header>
 
     <section class="metric-strip reveal" style="--cols: 4">
-      <div class="metric">
-        <div class="metric__label">已选门数</div>
-        <div class="metric__value num">
-          {{ selectedCount }}<span class="metric__unit">门</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-violet"><el-icon><Notebook /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">已选门数</span></div>
+          <div class="metric__value num">
+            {{ selectedCount }}<span class="metric__unit">门</span>
+          </div>
+          <div class="metric__note">计划内 {{ planSelectedCount }} 门</div>
         </div>
-        <div class="metric__note">计划内 {{ planSelectedCount }} 门</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">已选学分</div>
-        <div class="metric__value num">
-          {{ selectedCreditText }}<span class="metric__unit">学分</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-pink"><el-icon><Tickets /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">已选学分</span></div>
+          <div class="metric__value num">
+            {{ selectedCreditText }}<span class="metric__unit">学分</span>
+          </div>
+          <div class="metric__note">按已选课程合计</div>
         </div>
-        <div class="metric__note">按已选课程合计</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">计划内已选</div>
-        <div class="metric__value num">
-          {{ planSelectedCount }}<span class="metric__unit">门</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-cyan"><el-icon><School /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">计划内已选</span></div>
+          <div class="metric__value num">
+            {{ planSelectedCount }}<span class="metric__unit">门</span>
+          </div>
+          <div class="metric__note">占已选 {{ planSelectedPercent }}%</div>
         </div>
-        <div class="metric__note">占已选 {{ planSelectedPercent }}%</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">已出分门数</div>
-        <div class="metric__value num">
-          {{ gradedCount }}<span class="metric__unit">门</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-mint"><el-icon><Medal /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">已出分门数</span></div>
+          <div class="metric__value num">
+            {{ gradedCount }}<span class="metric__unit">门</span>
+          </div>
+          <div class="metric__note">已出分课程不可退选</div>
         </div>
-        <div class="metric__note">已出分课程不可退选</div>
       </div>
     </section>
 
@@ -237,37 +273,36 @@ onMounted(refreshAll)
           />
 
           <template v-else-if="sortedMy.length > 0">
-            <el-table :data="sortedMy" row-key="courseId" max-height="420" style="width: 100%">
-              <el-table-column label="课程" min-width="170">
-                <template #default="{ row }">
-                  <div class="course-cell">
-                    <span class="course-cell__name">{{ row.courseName }}</span>
-                    <span class="course-cell__code num">{{ row.courseId }}</span>
+            <div class="sel-list">
+              <article
+                v-for="(row, index) in sortedMy"
+                :key="row.courseId"
+                class="sel-card"
+              >
+                <span class="sel-card__icon" :class="cardGradient(index)">
+                  <el-icon :size="22"><component :is="cardIcon(index)" /></el-icon>
+                </span>
+                <div class="sel-card__main">
+                  <div class="sel-card__top">
+                    <span class="sel-card__name">{{ row.courseName }}</span>
+                    <span
+                      v-if="row.hasMark"
+                      class="pill pill--success"
+                    >
+                      <span class="pill__dot" />已出分
+                    </span>
+                    <span v-else class="pill pill--warn">
+                      <span class="pill__dot" />未出分
+                    </span>
                   </div>
-                </template>
-              </el-table-column>
-              <el-table-column label="学分" width="64" align="center">
-                <template #default="{ row }">
-                  <span class="num">{{ formatCredit(row.credit) }}</span>
-                </template>
-              </el-table-column>
-              <el-table-column label="学时" width="64" align="center">
-                <template #default="{ row }">
-                  <span class="num">{{ row.hours }}</span>
-                </template>
-              </el-table-column>
-              <el-table-column label="出分状态" width="104" align="center">
-                <template #default="{ row }">
-                  <span v-if="row.hasMark" class="pill pill--success">
-                    <span class="pill__dot" />已出分
-                  </span>
-                  <span v-else class="pill pill--warn">
-                    <span class="pill__dot" />未出分
-                  </span>
-                </template>
-              </el-table-column>
-              <el-table-column label="操作" width="150" align="center">
-                <template #default="{ row }">
+                  <div class="sel-card__bottom">
+                    <span class="sel-card__code num">{{ row.courseId }}</span>
+                    <span class="sel-card__meta num">
+                      {{ formatCredit(row.credit) }} 学分 · {{ row.hours }} 学时
+                    </span>
+                  </div>
+                </div>
+                <div class="sel-card__action">
                   <el-button
                     v-if="!row.hasMark"
                     link
@@ -282,9 +317,9 @@ onMounted(refreshAll)
                     <el-button link disabled>退选</el-button>
                     <span class="row-action__note">已出分，不可退选</span>
                   </div>
-                </template>
-              </el-table-column>
-            </el-table>
+                </div>
+              </article>
+            </div>
 
             <div class="selection-foot">
               <span>
@@ -318,7 +353,7 @@ onMounted(refreshAll)
         <div class="panel__head">
           <div class="panel__titles">
             <h2 class="panel__title">可选课程</h2>
-            <p class="panel__sub">计划内课程优先展示 · 共 {{ available.length }} 门 · 双击行可快速选课</p>
+            <p class="panel__sub">计划内课程优先展示 · 共 {{ available.length }} 门 · 双击卡片可快速选课</p>
           </div>
           <div class="panel__actions">
             <span class="pill pill--success">
@@ -336,43 +371,34 @@ onMounted(refreshAll)
           />
 
           <template v-else-if="sortedAvailable.length > 0">
-            <el-table
-              :data="sortedAvailable"
-              row-key="courseId"
-              max-height="420"
-              style="width: 100%"
-              @row-dblclick="handleSelect"
-            >
-              <el-table-column label="课程" min-width="170">
-                <template #default="{ row }">
-                  <div class="course-cell">
-                    <span class="course-cell__name">{{ row.courseName }}</span>
-                    <span class="course-cell__code num">{{ row.courseId }}</span>
+            <div class="sel-list">
+              <article
+                v-for="(row, index) in sortedAvailable"
+                :key="row.courseId"
+                class="sel-card"
+                @dblclick="handleSelect(row)"
+              >
+                <span class="sel-card__icon" :class="cardGradient(index)">
+                  <el-icon :size="22"><component :is="cardIcon(index)" /></el-icon>
+                </span>
+                <div class="sel-card__main">
+                  <div class="sel-card__top">
+                    <span class="sel-card__name">{{ row.courseName }}</span>
+                    <span v-if="row.inPlan" class="pill pill--success">
+                      <span class="pill__dot" />计划内
+                    </span>
+                    <span v-else class="pill pill--neutral">
+                      <span class="pill__dot" />计划外
+                    </span>
                   </div>
-                </template>
-              </el-table-column>
-              <el-table-column label="学分" width="64" align="center">
-                <template #default="{ row }">
-                  <span class="num">{{ formatCredit(row.credit) }}</span>
-                </template>
-              </el-table-column>
-              <el-table-column label="学时" width="64" align="center">
-                <template #default="{ row }">
-                  <span class="num">{{ row.hours }}</span>
-                </template>
-              </el-table-column>
-              <el-table-column label="类型" width="94" align="center">
-                <template #default="{ row }">
-                  <span v-if="row.inPlan" class="pill pill--success">
-                    <span class="pill__dot" />计划内
-                  </span>
-                  <span v-else class="pill pill--neutral">
-                    <span class="pill__dot" />计划外
-                  </span>
-                </template>
-              </el-table-column>
-              <el-table-column label="操作" width="88" align="center">
-                <template #default="{ row }">
+                  <div class="sel-card__bottom">
+                    <span class="sel-card__code num">{{ row.courseId }}</span>
+                    <span class="sel-card__meta num">
+                      {{ formatCredit(row.credit) }} 学分 · {{ row.hours }} 学时
+                    </span>
+                  </div>
+                </div>
+                <div class="sel-card__action">
                   <el-button
                     link
                     type="primary"
@@ -382,9 +408,9 @@ onMounted(refreshAll)
                   >
                     选课
                   </el-button>
-                </template>
-              </el-table-column>
-            </el-table>
+                </div>
+              </article>
+            </div>
 
             <div class="selection-foot">
               <span>可选 {{ available.length }} 门</span>
@@ -436,22 +462,113 @@ onMounted(refreshAll)
   padding: 20px 22px;
 }
 
-.course-cell {
+.sel-list {
+  display: grid;
+  gap: 12px;
+}
+
+.sel-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-m);
+  box-shadow: var(--shadow-1), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transition: box-shadow 0.18s ease, transform 0.16s var(--ease-out);
+}
+
+.sel-card:hover {
+  box-shadow: var(--glow-soft), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transform: translateY(-1px);
+}
+
+.sel-card__icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  border-radius: 14px;
+  color: #ffffff;
+  background: var(--grad-violet);
+  box-shadow: 0 10px 18px -8px rgba(139, 92, 246, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.sel-card__icon.is-violet {
+  background: var(--grad-violet);
+}
+
+.sel-card__icon.is-cyan {
+  background: var(--grad-cyan);
+  box-shadow: 0 10px 18px -8px rgba(59, 130, 246, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.sel-card__icon.is-pink {
+  background: var(--grad-pink);
+  box-shadow: 0 10px 18px -8px rgba(244, 114, 182, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.sel-card__icon.is-mint {
+  background: var(--grad-mint);
+  box-shadow: 0 10px 18px -8px rgba(16, 185, 129, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.sel-card__icon.is-amber {
+  background: var(--grad-amber);
+  box-shadow: 0 10px 18px -8px rgba(251, 146, 60, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.sel-card__main {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 5px;
+}
+
+.sel-card__top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
+  flex-wrap: wrap;
 }
 
-.course-cell__name {
+.sel-card__name {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 700;
   color: var(--ink);
-  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.course-cell__code {
+.sel-card__bottom {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.sel-card__code {
   font-size: 11px;
   letter-spacing: 0.03em;
   color: var(--ink-4);
+}
+
+.sel-card__meta {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.sel-card__action {
+  flex-shrink: 0;
 }
 
 .row-action {

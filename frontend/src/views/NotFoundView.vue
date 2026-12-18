@@ -1,26 +1,35 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
-import { ArrowLeft } from '@element-plus/icons-vue'
+import { ArrowLeft, Search } from '@element-plus/icons-vue'
 
 const router = useRouter()
 </script>
 
 <template>
-  <div class="not-found">
-    <div class="not-found__sheet">
-      <p class="not-found__code num">404</p>
+  <div class="nf">
+    <div class="nf__blob nf__blob--violet" aria-hidden="true"></div>
+    <div class="nf__blob nf__blob--cyan" aria-hidden="true"></div>
+
+    <div class="nf__sheet reveal">
+      <div class="nf__code-wrap">
+        <p class="nf__code num"><span class="grad-text">404</span></p>
+        <el-icon class="nf__code-icon"><Search /></el-icon>
+      </div>
+
       <p class="eyebrow-line">档案检索结果</p>
-      <h1 class="not-found__title">这份档案不存在</h1>
-      <p class="not-found__desc">
+      <h1 class="nf__title">这份档案不存在</h1>
+      <p class="nf__desc">
         你访问的页面可能已被移动、归档或从未建立。请检查地址，或回到工作台继续。
       </p>
-      <div class="not-found__actions">
+
+      <div class="nf__actions">
         <el-button type="primary" :icon="ArrowLeft" @click="router.replace('/dashboard')">
           返回工作台
         </el-button>
         <el-button text @click="router.back()">回到上一页</el-button>
       </div>
-      <div class="not-found__rule">
+
+      <div class="nf__rule">
         <span>STUDENT RECORDS</span>
         <span class="num">ERR · 404</span>
       </div>
@@ -29,67 +38,96 @@ const router = useRouter()
 </template>
 
 <style scoped>
-.not-found {
-  min-height: calc(100vh - 64px);
+.nf {
+  position: relative;
+  min-height: 100vh;
   display: grid;
   place-items: center;
+  overflow: hidden;
   padding: 40px 24px;
 }
 
-.not-found__sheet {
-  width: min(100%, 560px);
-  padding: 46px 46px 26px;
-  background: var(--surface);
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-l);
-  box-shadow: var(--shadow-2);
-  position: relative;
-}
-
-.not-found__sheet::before {
-  content: "";
+.nf__blob {
   position: absolute;
-  inset: 8px;
-  border: 1px solid rgba(91, 91, 240, 0.1);
-  border-radius: 14px;
+  border-radius: 50%;
+  filter: blur(40px);
   pointer-events: none;
 }
 
-.not-found__code {
-  font-family: var(--font-serif);
-  font-size: 88px;
-  line-height: 0.9;
-  color: var(--ink);
-  letter-spacing: -0.02em;
-  margin-bottom: 22px;
+.nf__blob--violet {
+  width: 380px;
+  height: 380px;
+  top: -120px;
+  right: -80px;
+  background: radial-gradient(circle, rgba(139, 124, 255, 0.38), transparent 70%);
 }
 
-.not-found__title {
-  margin-top: 10px;
+.nf__blob--cyan {
+  width: 340px;
+  height: 340px;
+  bottom: -110px;
+  left: -70px;
+  background: radial-gradient(circle, rgba(34, 211, 238, 0.3), transparent 70%);
+}
+
+.nf__sheet {
+  position: relative;
+  width: min(100%, 580px);
+  padding: 44px 46px 24px;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow-2), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.nf__code-wrap {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 18px;
+}
+
+.nf__code {
+  font-family: var(--font-serif);
+  font-size: 92px;
+  line-height: 0.9;
+  letter-spacing: -0.02em;
+}
+
+.nf__code-icon {
+  font-size: 30px;
+  color: var(--ink-4);
+}
+
+.nf__title {
+  margin-top: 12px;
   font-family: var(--font-serif);
   font-size: 26px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--ink);
 }
 
-.not-found__desc {
+.nf__desc {
   margin-top: 10px;
-  max-width: 40ch;
+  max-width: 42ch;
   font-size: 13px;
   line-height: 1.8;
   color: var(--ink-3);
 }
 
-.not-found__actions {
+.nf__actions {
   display: flex;
+  align-items: center;
   gap: 10px;
   margin-top: 26px;
 }
 
-.not-found__rule {
+.nf__rule {
   display: flex;
   justify-content: space-between;
-  margin-top: 34px;
+  margin-top: 32px;
   padding-top: 12px;
   border-top: 1px solid var(--hairline);
   font-size: 9.5px;
@@ -98,11 +136,11 @@ const router = useRouter()
 }
 
 @media (max-width: 600px) {
-  .not-found__sheet {
+  .nf__sheet {
     padding: 32px 24px 20px;
   }
 
-  .not-found__code {
+  .nf__code {
     font-size: 64px;
   }
 }

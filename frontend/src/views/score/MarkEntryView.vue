@@ -5,7 +5,17 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Check, Download, EditPen, Files, RefreshLeft, Upload } from '@element-plus/icons-vue'
+import {
+  Check,
+  Clock,
+  Download,
+  EditPen,
+  Files,
+  Medal,
+  RefreshLeft,
+  Upload,
+  User,
+} from '@element-plus/icons-vue'
 import { markApi } from '@/api'
 import { downloadBlob } from '@/utils/download'
 import type { CourseStats, MarkCourse, MarkEntry, RosterImportResult } from '@/types'
@@ -228,6 +238,26 @@ function rowClassName({ row }: { row: EditableMarkRow }): string {
   if (row.error) return 'row--error'
   if (row.input.trim() === '') return 'row--ungraded'
   return ''
+}
+
+/** 头像渐变按姓名散列取色，保证同一人颜色稳定 */
+const AVATAR_TONES = ['avatar--violet', 'avatar--cyan', 'avatar--mint', 'avatar--pink', 'avatar--amber']
+
+function avatarTone(name: string): string {
+  let hash = 0
+  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0
+  return AVATAR_TONES[hash % AVATAR_TONES.length]
+}
+
+/** 等级胶囊：优秀/良好/中等/及格/不及格 */
+function levelOf(row: EditableMarkRow): { label: string; className: string } | null {
+  const value = parseMark(row.input)
+  if (value === null) return null
+  if (value >= 90) return { label: '优秀', className: 'pill--success' }
+  if (value >= 80) return { label: '良好', className: 'pill--info' }
+  if (value >= 70) return { label: '中等', className: 'pill--mid' }
+  if (value >= 60) return { label: '及格', className: 'pill--warn' }
+  return { label: '不及格', className: 'pill--danger' }
 }
 
 /** 加载课程列表（课程接口自带已出分/总人数进度） */
@@ -601,13 +631,6 @@ onBeforeUnmount(() => {
       </div>
       <div class="page-head__actions">
         <el-button
-          :icon="RefreshLeft"
-          :disabled="!isDirty || saving"
-          @click="handleReset"
-        >
-          重置修改
-        </el-button>
-        <el-button
           type="primary"
           :icon="Check"
           :loading="saving"
@@ -620,59 +643,74 @@ onBeforeUnmount(() => {
     </header>
 
     <section class="metric-strip reveal" style="--cols: 4">
-      <div class="metric">
-        <div class="metric__label">应录人数</div>
-        <div class="metric__value num">
-          {{ totalCount }}<span class="metric__unit">人</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-violet"><el-icon><User /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__label">应录人数</div>
+          <div class="metric__value num">
+            {{ totalCount }}<span class="metric__unit">人</span>
+          </div>
+          <div class="metric__note">当前课程选课名单</div>
         </div>
-        <div class="metric__note">当前课程选课名单</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">已出分</div>
-        <div class="metric__value num">
-          {{ gradedCount }}<span class="metric__unit">人</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-pink"><el-icon><Check /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__label">已出分</div>
+          <div class="metric__value num">
+            {{ gradedCount }}<span class="metric__unit">人</span>
+          </div>
+          <div class="metric__note">占名单 {{ progressPercent }}%</div>
         </div>
-        <div class="metric__note">占名单 {{ progressPercent }}%</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">未出分</div>
-        <div class="metric__value num">
-          {{ pendingCount }}<span class="metric__unit">人</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-cyan"><el-icon><Clock /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__label">未出分</div>
+          <div class="metric__value num">
+            {{ pendingCount }}<span class="metric__unit">人</span>
+          </div>
+          <div class="metric__note">留空将不计入本次提交</div>
         </div>
-        <div class="metric__note">留空将不计入本次提交</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">平均分</div>
-        <div class="metric__value num">
-          {{ averageText }}<span v-if="averageScore !== null" class="metric__unit">分</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-mint"><el-icon><Medal /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__label">平均分</div>
+          <div class="metric__value num">
+            {{ averageText }}<span v-if="averageScore !== null" class="metric__unit">分</span>
+          </div>
+          <div class="metric__note">按当前已填成绩即时计算</div>
         </div>
-        <div class="metric__note">按当前已填成绩即时计算</div>
       </div>
     </section>
 
     <div class="filter-bar reveal reveal-1">
-      <el-select
-        v-model="currentCourseId"
-        class="mark-course-select"
-        placeholder="选择要录入成绩的课程"
-        :loading="courseLoading"
-        :disabled="saving || courses.length === 0"
-        @change="handleCourseChange"
-      >
-        <el-option
-          v-for="item in courses"
-          :key="item.courseId"
-          :label="item.courseName"
-          :value="item.courseId"
+      <div class="filter-field">
+        <span class="filter-field__label">课程</span>
+        <el-select
+          v-model="currentCourseId"
+          class="mark-course-select"
+          placeholder="选择要录入成绩的课程"
+          :loading="courseLoading"
+          :disabled="saving || courses.length === 0"
+          @change="handleCourseChange"
         >
-          <div class="course-option">
-            <span class="course-option__name">{{ item.courseName }}</span>
-            <span class="course-option__meta num">
-              已出分 {{ item.gradedCount }} / {{ item.totalCount }}
-            </span>
-          </div>
-        </el-option>
-      </el-select>
+          <el-option
+            v-for="item in courses"
+            :key="item.courseId"
+            :label="item.courseName"
+            :value="item.courseId"
+          >
+            <div class="course-option">
+              <span class="course-option__name">{{ item.courseName }}</span>
+              <span class="course-option__meta num">
+                已出分 {{ item.gradedCount }} / {{ item.totalCount }}
+              </span>
+            </div>
+          </el-option>
+        </el-select>
+      </div>
 
       <el-radio-group v-model="filter" class="mark-filter" size="small">
         <el-radio-button value="all">全部 {{ filterCounts.all }}</el-radio-button>
@@ -914,17 +952,26 @@ onBeforeUnmount(() => {
             style="width: 100%"
           >
             <el-table-column type="index" label="序号" width="64" align="center" />
-            <el-table-column prop="sno" label="学号" width="132">
+            <el-table-column prop="sno" label="学号" width="128">
               <template #default="{ row }">
                 <span class="num">{{ row.sno }}</span>
               </template>
             </el-table-column>
-            <el-table-column prop="name" label="姓名" width="100" />
+            <el-table-column label="学生" min-width="220">
+              <template #default="{ row }">
+                <div class="student-cell">
+                  <span class="avatar" :class="avatarTone(row.name)" aria-hidden="true">
+                    {{ row.name.slice(0, 1) }}
+                  </span>
+                  <div class="student-cell__text">
+                    <span class="student-cell__name">{{ row.name }}</span>
+                    <span class="student-cell__major">{{ row.majorName || '—' }}</span>
+                  </div>
+                </div>
+              </template>
+            </el-table-column>
             <el-table-column prop="gender" label="性别" width="72" align="center">
               <template #default="{ row }">{{ row.gender || '—' }}</template>
-            </el-table-column>
-            <el-table-column prop="majorName" label="专业" min-width="180">
-              <template #default="{ row }">{{ row.majorName || '—' }}</template>
             </el-table-column>
             <el-table-column label="成绩" width="176" align="center">
               <template #default="{ row }">
@@ -944,6 +991,14 @@ onBeforeUnmount(() => {
                 </div>
               </template>
             </el-table-column>
+            <el-table-column label="等级" width="100" align="center">
+              <template #default="{ row }">
+                <span v-if="levelOf(row)" class="pill" :class="levelOf(row)!.className">
+                  {{ levelOf(row)!.label }}
+                </span>
+                <span v-else class="text-soft">—</span>
+              </template>
+            </el-table-column>
             <el-table-column label="状态" width="104" align="center">
               <template #default="{ row }">
                 <span class="pill" :class="rowStatus(row).className">
@@ -954,10 +1009,33 @@ onBeforeUnmount(() => {
           </el-table>
 
           <div class="grade-foot">
-            <span class="text-soft">留空表示未出分；保存时只提交已填写的成绩。</span>
-            <span class="text-soft">
-              当前显示 <span class="num">{{ filteredRows.length }}</span> 人
-            </span>
+            <div class="grade-foot__meta">
+              <span class="text-soft">留空表示未出分；保存时只提交已填写的成绩。</span>
+              <span class="text-soft">
+                当前显示 <span class="num">{{ filteredRows.length }}</span> 人
+              </span>
+            </div>
+            <div class="grade-foot__actions">
+              <span v-if="isDirty" class="pill pill--warn">
+                <span class="pill__dot" />未保存 {{ dirtyCount }}
+              </span>
+              <el-button
+                :icon="RefreshLeft"
+                :disabled="!isDirty || saving"
+                @click="handleReset"
+              >
+                重置修改
+              </el-button>
+              <el-button
+                type="primary"
+                :icon="Check"
+                :loading="saving"
+                :disabled="saveDisabled"
+                @click="handleSave"
+              >
+                保存成绩
+              </el-button>
+            </div>
           </div>
         </template>
       </div>
@@ -1029,8 +1107,20 @@ onBeforeUnmount(() => {
   margin-bottom: 16px;
 }
 
+.filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.filter-field__label {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+}
+
 .filter-bar .mark-course-select {
-  width: 340px;
+  width: 320px;
 }
 
 .course-option {
@@ -1116,20 +1206,31 @@ onBeforeUnmount(() => {
 .stats-overview {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
-  background: var(--hairline);
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-m);
-  overflow: hidden;
+  gap: 12px;
 }
 
 .stat-figure {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 3px;
   min-width: 0;
-  padding: 12px 14px 11px;
-  background: var(--surface);
+  padding: 14px 16px 13px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.66);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-m);
+}
+
+.stat-figure::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 16px;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: var(--grad-primary);
 }
 
 .stat-figure__label {
@@ -1201,20 +1302,20 @@ onBeforeUnmount(() => {
   display: block;
   height: 100%;
   border-radius: 4px;
-  background: var(--jade);
+  background: var(--grad-primary);
   transition: width 0.5s var(--ease-out);
 }
 
 .band-row__fill--top {
-  background: var(--pine-2);
+  background: linear-gradient(90deg, #34d399, #10b9a3);
 }
 
 .band-row__fill--warn {
-  background: var(--brass);
+  background: linear-gradient(90deg, #fbbf24, #fb923c);
 }
 
 .band-row__fill--danger {
-  background: var(--seal);
+  background: linear-gradient(90deg, #e5484d, #f0797d);
 }
 
 .band-row__count {
@@ -1352,6 +1453,74 @@ onBeforeUnmount(() => {
   color: var(--ink-3);
 }
 
+.student-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  color: #fff;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 6px 12px -6px rgba(60, 60, 140, 0.5);
+}
+
+.avatar--violet {
+  background: var(--grad-violet);
+}
+
+.avatar--cyan {
+  background: var(--grad-cyan);
+}
+
+.avatar--mint {
+  background: var(--grad-mint);
+}
+
+.avatar--pink {
+  background: var(--grad-pink);
+}
+
+.avatar--amber {
+  background: var(--grad-amber);
+}
+
+.student-cell__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.student-cell__name {
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.student-cell__major {
+  max-width: 220px;
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--ink-4);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pill--mid {
+  color: #2682a5;
+  background: #e7f4fa;
+  border-color: #c8e5f1;
+}
+
 .mark-cell {
   display: flex;
   flex-direction: column;
@@ -1360,7 +1529,7 @@ onBeforeUnmount(() => {
 }
 
 .mark-input {
-  width: 104px;
+  width: 112px;
 }
 
 .mark-input :deep(.el-input__inner) {
@@ -1380,13 +1549,30 @@ onBeforeUnmount(() => {
 }
 
 .grade-foot {
+  position: sticky;
+  bottom: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 12px 20px;
+  background: rgba(255, 255, 255, 0.78);
   border-top: 1px solid var(--hairline);
+  backdrop-filter: blur(12px);
   font-size: 12px;
+}
+
+.grade-foot__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.grade-foot__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 :deep(.el-table__row.row--ungraded td.el-table__cell) {
