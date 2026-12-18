@@ -1,0 +1,52 @@
+[PASS] 登录：学生 2026001 获取 token
+[PASS] auth/profile：角色为学生、登录名 2026001
+[PASS] student/me：返回本人学籍（2026001 顾敬亮）
+[PASS] student/me/profile：本人学号为 2026001、姓名顾敬亮
+[PASS] student/me/profile：不含专业排名与专业人数（majorRank=0、majorSize=0）
+[PASS] student/me/profile：本人学业状态可正常推导（standing/standingLabel 非空）
+[PASS] student/me/profile：包含本人已出分门数 / 平均分 / 学分进度字段
+[PASS] student/me/profile：分数段分布仅基于本人成绩（bands 非空且不含他人）
+[PASS] student/me/profile：仅包含本人学号 2026001，不含他人学号/信息
+[PASS] mark/my-transcript：成绩单本人学号 2026001、课程条目非空
+[PASS] mark/my-transcript：仅包含本人学号 2026001，不含他人学号/信息
+[PASS] mark/my-transcript/export?format=docx：返回有效 Word 文件（2080 字节），内容不含他人学号
+[PASS] 导出 Word：文件内包含本人学号 2026001 或姓名 顾敬亮
+[PASS] mark/my-transcript/export?format=xlsx：返回有效 Excel 文件（3048 字节），内容不含他人学号
+[PASS] 导出 Excel：文件内包含本人学号 2026001 或姓名 顾敬亮
+[PASS] course-selection/my：返回本人已选课程（非空列表）
+[PASS] course-selection/my：仅包含本人学号 2026001，不含他人学号/信息
+[PASS] course-selection/available：返回可选课程列表（含先修/容量字段）
+[PASS] course-selection/available：仅包含本人学号 2026001，不含他人学号/信息
+[PASS] course-selection/rules：返回选课规则（窗口/学分上限）
+[PASS] schedule/timetable：学生课表正常返回本人课程
+[PASS] schedule/timetable：仅包含本人学号 2026001，不含他人学号/信息
+[PASS] 公告列表：学生可读已发布公告，正文不含已下线搜索 / 过时通知承诺
+[PASS] 公告列表：仅包含本人学号 2026001，不含他人学号/信息
+[PASS] 最新公告：学生可读已发布公告，正文不含已下线搜索 / 过时通知承诺
+[PASS] 最新公告：仅包含本人学号 2026001，不含他人学号/信息
+[PASS] 公告详情：学生可读已发布公告 #1
+[PASS] 课程列表：学生可读目录信息，响应不含任何学生学号 / 成绩
+[PASS] 课程全部：学生可读目录信息，响应不含任何学生学号 / 成绩
+[PASS] 专业列表：学生可读目录信息，响应不含任何学生学号 / 成绩
+[PASS] 专业全部：学生可读目录信息，响应不含任何学生学号 / 成绩
+[PASS] 越权拦截：学生访问成绩录入课程列表 GET /api/mark/courses → 403
+[PASS] 越权拦截：学生访问课程花名册 GET /api/mark/students → 403
+[PASS] 越权拦截：学生访问课程统计 GET /api/mark/course-stats → 403
+[PASS] 越权拦截：学生访问花名册导出 GET /api/mark/roster/export → 403
+[PASS] 越权拦截：学生访问成绩保存 POST /api/mark/save → 403
+[PASS] 越权拦截：学生访问管理员看板概览 GET /api/dashboard/overview → 403
+[PASS] 越权拦截：学生访问管理员看板图表 GET /api/dashboard/charts → 403
+[PASS] 越权拦截：学生访问管理员课程分析 GET /api/dashboard/course-analysis → 403
+[PASS] 越权拦截：学生访问管理员学业洞察 GET /api/dashboard/insights → 403
+[PASS] 越权拦截：学生访问他人学籍 GET /api/student/2026002 → 403
+[PASS] 越权拦截：学生访问他人学业画像 GET /api/student/2026002/profile → 403
+[PASS] 越权拦截：学生访问学生名册 GET /api/student/list → 403
+[PASS] 越权拦截：学生访问操作日志 GET /api/audit/list → 403
+[PASS] 越权拦截：学生访问教务设置读取 GET /api/settings → 403
+[PASS] 越权拦截：学生访问公告管理列表 GET /api/announcement/manage → 403
+[PASS] 越权拦截：学生访问培养计划 GET /api/training-plan/courses → 403
+[PASS] 越权拦截：学生访问教师账号列表 GET /api/user/teachers → 403
+[PASS] 已下线接口：学生访问 /api/search → 404（全局搜索已整体移除）
+--------------------------------------------------------------------
+学生本人视角接口复测：共 49 项，通过 49 项，失败 0 项
+结论：全部通过
