@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 账号管理共用面板：管理员 / 教师两种角色，除名词与校验规则外行为一致。
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { CircleCheck, Clock, Plus, Refresh, Search, User } from '@element-plus/icons-vue'
 import { userApi } from '@/api'
@@ -26,6 +27,15 @@ const pageDesc = computed(() =>
 const loading = ref(false)
 const list = ref<UserItem[]>([])
 const keyword = ref('')
+
+/** 全局搜索深链：路由 query.keyword 过滤登录名 / 姓名 */
+const route = useRoute()
+
+/** 安全读取路由 query：兼容 string | string[] | 空值 */
+function extractQuery(source: unknown): string {
+  if (Array.isArray(source)) return typeof source[0] === 'string' ? source[0] : ''
+  return typeof source === 'string' ? source : ''
+}
 
 const dialogVisible = ref(false)
 const dialogMode = ref<'create' | 'edit'>('create')
@@ -185,7 +195,14 @@ async function handleResetPassword(row: UserItem): Promise<void> {
   ElMessage.success('密码重置成功')
 }
 
-onMounted(loadData)
+watch(() => route.query.keyword, (value) => {
+  keyword.value = extractQuery(value)
+})
+
+onMounted(() => {
+  keyword.value = extractQuery(route.query.keyword)
+  loadData()
+})
 </script>
 
 <template>

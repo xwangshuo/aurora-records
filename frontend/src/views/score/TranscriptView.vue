@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 查看成绩单（学生）：学生身份区、统计指标、成绩明细（分数刻尺）、Word/Excel 导出与打印。
-import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Document, Download, Printer } from '@element-plus/icons-vue'
 import { markApi, studentApi } from '@/api'
@@ -14,7 +14,17 @@ import type {
   TranscriptItem,
 } from '@/types'
 
+const route = useRoute()
 const router = useRouter()
+
+/** 全局搜索深链：需要定位并高亮的课程编号 */
+const hitCourseId = ref('')
+
+/** 安全读取路由 query：兼容 string | string[] | 空值 */
+function extractQuery(source: unknown): string {
+  if (Array.isArray(source)) return typeof source[0] === 'string' ? source[0] : ''
+  return typeof source === 'string' ? source : ''
+}
 
 const loading = ref(false)
 const loadError = ref(false)
@@ -92,6 +102,23 @@ function bandClass(name: string): string {
   return 'profile-band__fill--danger'
 }
 const transcriptItems = computed(() => data.value?.items ?? [])
+
+/** 深链命中课程行：添加高亮 class，便于定位 */
+function transcriptRowClassName({ row }: { row: TranscriptItem }): string {
+  return row.courseId === hitCourseId.value ? 'transcript-row--hit' : ''
+}
+
+/** 定位深链课程：高亮并平滑滚动到该行；课程不在成绩单中则忽略 */
+async function applyCourseHit(): Promise<void> {
+  const target = extractQuery(route.query.courseId)
+  if (!target || !data.value) return
+  const index = transcriptItems.value.findIndex((item) => item.courseId === target)
+  if (index < 0) return
+  hitCourseId.value = target
+  await nextTick()
+  const rows = document.querySelectorAll('.transcript-table .el-table__row')
+  rows[index]?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
 const gradedItems = computed(() =>
   transcriptItems.value.filter((item) => item.mark !== null && item.mark !== undefined)
 )
@@ -217,6 +244,7 @@ async function loadTranscript(): Promise<void> {
   loadError.value = false
   try {
     data.value = await markApi.myTranscript()
+    await applyCourseHit()
   } catch {
     // http 拦截器已用 ElMessage 展示后端 message
     loadError.value = true
@@ -237,6 +265,10 @@ async function loadProfile(): Promise<void> {
     profileLoading.value = false
   }
 }
+
+watch(() => route.query.courseId, () => {
+  void applyCourseHit()
+})
 
 onMounted(() => {
   void Promise.all([loadTranscript(), loadProfile()])
@@ -475,7 +507,13 @@ onMounted(() => {
         </div>
 
         <template v-else>
-          <el-table :data="transcriptItems" row-key="courseId" class="transcript-table" style="width: 100%">
+          <el-table
+            :data="transcriptItems"
+            row-key="courseId"
+            :row-class-name="transcriptRowClassName"
+            class="transcript-table"
+            style="width: 100%"
+          >
             <el-table-column type="index" label="序号" width="64" align="center" />
             <el-table-column label="课程" min-width="250">
               <template #default="{ row }">
@@ -745,6 +783,12 @@ onMounted(() => {
 
 .transcript-table :deep(.el-table__row:nth-child(10)) {
   animation-delay: 270ms;
+}
+
+/* 深链命中课程行：紫色背景强调，定位后保持到切换课程 */
+.transcript-table :deep(.el-table__row.transcript-row--hit td.el-table__cell) {
+  background: rgba(124, 92, 246, 0.1);
+  transition: background 0.3s ease;
 }
 
 .course-cell__avatar {

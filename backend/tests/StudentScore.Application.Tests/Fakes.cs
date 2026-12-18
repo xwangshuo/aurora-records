@@ -590,11 +590,45 @@ internal sealed class InMemoryMarkRepository : IMarkRepository
         return Task.FromResult(graded.Count == 0 ? 0m : Math.Round(graded.Average(), 2));
     }
 
-    public Task<IReadOnlyList<AvailableCourseRow>> GetAvailableCoursesAsync(string sno) =>
-        throw new NotSupportedException("本内存替身未实现 GetAvailableCoursesAsync。");
+    public Task<IReadOnlyList<AvailableCourseRow>> GetAvailableCoursesAsync(string sno)
+    {
+        var mine = Marks.Where(m => m.Sno == sno).Select(m => m.CourseID)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var student = FindStudent(sno);
+        var plan = student is not null && PlanByMajor.TryGetValue(student.MajorID, out var list)
+            ? list.ToHashSet(StringComparer.OrdinalIgnoreCase)
+            : [];
+        var rows = (Courses?.Courses ?? [])
+            .Where(c => !mine.Contains(c.CourseID))
+            .Select(c => new AvailableCourseRow
+            {
+                CourseID = c.CourseID,
+                CourseName = c.CourseName,
+                Hours = c.Hours,
+                Credit = c.Credit,
+                InPlan = plan.Contains(c.CourseID),
+            })
+            .ToList();
+        return Task.FromResult<IReadOnlyList<AvailableCourseRow>>(rows);
+    }
 
-    public Task<IReadOnlyList<CourseProgressRow>> GetCourseProgressAsync() =>
-        throw new NotSupportedException("本内存替身未实现 GetCourseProgressAsync。");
+    public Task<IReadOnlyList<CourseProgressRow>> GetCourseProgressAsync()
+    {
+        var rows = (Courses?.Courses ?? [])
+            .Select(c =>
+            {
+                var courseMarks = Marks.Where(m => m.CourseID == c.CourseID).ToList();
+                return new CourseProgressRow
+                {
+                    CourseID = c.CourseID,
+                    CourseName = c.CourseName,
+                    TotalCount = courseMarks.Count,
+                    GradedCount = courseMarks.Count(m => m.MarkValue.HasValue),
+                };
+            })
+            .ToList();
+        return Task.FromResult<IReadOnlyList<CourseProgressRow>>(rows);
+    }
 
     public Task<IReadOnlyList<CourseEnrollmentRow>> GetCourseEnrollmentsAsync(string majorId) =>
         throw new NotSupportedException("本内存替身未实现 GetCourseEnrollmentsAsync。");
@@ -652,4 +686,220 @@ internal sealed class FakeRosterExporter : IRosterExporter
     public string GetContentType() => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
     public string GetFileName(RosterExportDto roster) => $"{roster.CourseName}-成绩花名册-20261218.xlsx";
+}
+/* ===================== 教务升级（公告 / 设置 / 审计 / 搜索）内存替身 ===================== */
+
+/// <summary>内存版公告仓储：行为与 SqlSugar 实现对等的可见性/排序/分页语义。</summary>
+internal sealed class InMemoryAnnouncementRepository : IAnnouncementRepository
+{
+    public List<Announcement> Items { get; } = [];
+
+    public long NextId { get; set; } = 1;
+
+    private static bool Matches(Announcement a, string? keyword, string? category)
+    {
+        if (!string.IsNullOrWhiteSpace(category) && !string.Equals(a.Category, category.Trim(), StringComparison.Ordinal))
+            return false;
+        if (string.IsNullOrWhiteSpace(keyword)) return true;
+        var kw = keyword.Trim();
+        return a.Title.Contains(kw, StringComparison.OrdinalIgnoreCase)
+            || a.Category.Contains(kw, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public Task<(int Total, IReadOnlyList<Announcement> Items)> GetVisiblePagedAsync(
+        string? keyword, string? category, string visibleRole, int page, int pageSize)
+    {
+        var query = Items
+            .Where(a => a.Status == "Published")
+            .Where(a => a.TargetRole is null || a.TargetRole == visibleRole)
+            .Where(a => Matches(a, keyword, category))
+            .OrderByDescending(a => a.IsPinned)
+            .ThenByDescending(a => a.PublishedAt ?? DateTime.MinValue)
+            .ThenByDescending(a => a.AnnouncementID)
+            .ToList();
+        var slice = query.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+        return Task.FromResult<(int, IReadOnlyList<Announcement>)>((query.Count, slice));
+    }
+
+    public Task<(int Total, IReadOnlyList<Announcement> Items)> GetManagePagedAsync(
+        string? keyword, string? category, string? status, int page, int pageSize)
+    {
+        var query = Items
+            .Where(a => Matches(a, keyword, category))
+            .Where(a => string.IsNullOrWhiteSpace(status) || a.Status == status.Trim())
+            .OrderByDescending(a => a.IsPinned)
+            .ThenByDescending(a => a.PublishedAt ?? a.UpdatedAt)
+            .ThenByDescending(a => a.AnnouncementID)
+            .ToList();
+        var slice = query.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+        return Task.FromResult<(int, IReadOnlyList<Announcement>)>((query.Count, slice));
+    }
+
+    public Task<IReadOnlyList<Announcement>> GetLatestVisibleAsync(string visibleRole, int limit)
+    {
+        var rows = Items
+            .Where(a => a.Status == "Published")
+            .Where(a => a.TargetRole is null || a.TargetRole == visibleRole)
+            .OrderByDescending(a => a.IsPinned)
+            .ThenByDescending(a => a.PublishedAt ?? DateTime.MinValue)
+            .ThenByDescending(a => a.AnnouncementID)
+            .Take(limit)
+            .ToList();
+        return Task.FromResult<IReadOnlyList<Announcement>>(rows);
+    }
+
+    public Task<IReadOnlyList<Announcement>> SearchVisibleAsync(string keyword, string visibleRole, int max)
+    {
+        var rows = Items
+            .Where(a => a.Status == "Published")
+            .Where(a => a.TargetRole is null || a.TargetRole == visibleRole)
+            .Where(a => Matches(a, keyword, null))
+            .OrderByDescending(a => a.IsPinned)
+            .ThenByDescending(a => a.PublishedAt ?? DateTime.MinValue)
+            .Take(max)
+            .ToList();
+        return Task.FromResult<IReadOnlyList<Announcement>>(rows);
+    }
+
+    public Task<IReadOnlyList<Announcement>> SearchAllAsync(string keyword, int max)
+    {
+        var rows = Items
+            .Where(a => Matches(a, keyword, null))
+            .OrderByDescending(a => a.IsPinned)
+            .ThenByDescending(a => a.PublishedAt ?? a.UpdatedAt)
+            .Take(max)
+            .ToList();
+        return Task.FromResult<IReadOnlyList<Announcement>>(rows);
+    }
+
+    public Task<Announcement?> GetByIdAsync(long id) =>
+        Task.FromResult(Items.FirstOrDefault(a => a.AnnouncementID == id));
+
+    public Task<long> AddAsync(Announcement entity)
+    {
+        entity.AnnouncementID = NextId++;
+        Items.Add(entity);
+        return Task.FromResult(entity.AnnouncementID);
+    }
+
+    public Task UpdateAsync(Announcement entity)
+    {
+        var index = Items.FindIndex(a => a.AnnouncementID == entity.AnnouncementID);
+        if (index >= 0) Items[index] = entity;
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteAsync(long id)
+    {
+        Items.RemoveAll(a => a.AnnouncementID == id);
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>内存版系统设置仓储。</summary>
+internal sealed class InMemorySystemSettingRepository : ISystemSettingRepository
+{
+    public Dictionary<string, SystemSetting> Map { get; } = new(StringComparer.Ordinal);
+
+    public Task<IReadOnlyList<SystemSetting>> GetAllAsync() =>
+        Task.FromResult<IReadOnlyList<SystemSetting>>(Map.Values.OrderBy(s => s.SettingKey).ToList());
+
+    public Task UpsertManyAsync(IReadOnlyCollection<SystemSetting> items)
+    {
+        foreach (var item in items)
+        {
+            Map[item.SettingKey] = new SystemSetting
+            {
+                SettingKey = item.SettingKey,
+                SettingValue = item.SettingValue,
+                UpdatedAt = item.UpdatedAt,
+            };
+        }
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>内存版操作日志仓储。</summary>
+internal sealed class InMemoryAuditLogRepository : IAuditLogRepository
+{
+    public List<AuditLog> Items { get; } = [];
+
+    public long NextId { get; set; } = 1;
+
+    public Task<(int Total, IReadOnlyList<AuditLog> Items)> GetPagedAsync(
+        string? keyword, bool? success, DateTime? from, DateTime? to, int page, int pageSize)
+    {
+        IEnumerable<AuditLog> query = Items;
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            var kw = keyword.Trim();
+            query = query.Where(l =>
+                l.LoginName.Contains(kw, StringComparison.OrdinalIgnoreCase)
+                || l.Name.Contains(kw, StringComparison.OrdinalIgnoreCase)
+                || l.Action.Contains(kw, StringComparison.OrdinalIgnoreCase)
+                || l.Path.Contains(kw, StringComparison.OrdinalIgnoreCase)
+                || l.Detail.Contains(kw, StringComparison.OrdinalIgnoreCase));
+        }
+        if (success.HasValue) query = query.Where(l => l.Success == success.Value);
+        if (from.HasValue) query = query.Where(l => l.CreatedAt >= from.Value);
+        if (to.HasValue) query = query.Where(l => l.CreatedAt <= to.Value);
+
+        var ordered = query.OrderByDescending(l => l.CreatedAt).ThenByDescending(l => l.LogID).ToList();
+        var slice = ordered.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+        return Task.FromResult<(int, IReadOnlyList<AuditLog>)>((ordered.Count, slice));
+    }
+
+    public Task AddAsync(AuditLog log)
+    {
+        log.LogID = NextId++;
+        Items.Add(log);
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>公告推送发布器替身：记录每次推送调用。</summary>
+internal sealed class FakeAnnouncementPublisher : IAnnouncementPublisher
+{
+    public List<(long Id, string Title, string Category, string Summary, string? TargetRole, DateTime PublishedAt)> Calls { get; } = [];
+
+    public Task PublishAsync(long id, string title, string category, string summary, string? targetRole, DateTime publishedAt)
+    {
+        Calls.Add((id, title, category, summary, targetRole, publishedAt));
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>内存版全局搜索仓储。</summary>
+internal sealed class InMemorySearchRepository : ISearchRepository
+{
+    public List<SearchStudentRow> Students { get; } = [];
+
+    public List<SearchCourseRow> Courses { get; } = [];
+
+    public List<SearchMajorRow> Majors { get; } = [];
+
+    public List<SearchUserRow> Accounts { get; } = [];
+
+    public Task<IReadOnlyList<SearchStudentRow>> SearchStudentsAsync(string keyword, int max) =>
+        Task.FromResult<IReadOnlyList<SearchStudentRow>>(Students
+            .Where(s => Contains(s.Sno, keyword) || Contains(s.Name, keyword) || Contains(s.MajorName, keyword))
+            .Take(max).ToList());
+
+    public Task<IReadOnlyList<SearchCourseRow>> SearchCoursesAsync(string keyword, int max) =>
+        Task.FromResult<IReadOnlyList<SearchCourseRow>>(Courses
+            .Where(c => Contains(c.CourseID, keyword) || Contains(c.CourseName, keyword))
+            .Take(max).ToList());
+
+    public Task<IReadOnlyList<SearchMajorRow>> SearchMajorsAsync(string keyword, int max) =>
+        Task.FromResult<IReadOnlyList<SearchMajorRow>>(Majors
+            .Where(m => Contains(m.MajorID, keyword) || Contains(m.MajorName, keyword))
+            .Take(max).ToList());
+
+    public Task<IReadOnlyList<SearchUserRow>> SearchAccountsAsync(string keyword, int max) =>
+        Task.FromResult<IReadOnlyList<SearchUserRow>>(Accounts
+            .Where(u => Contains(u.LoginName, keyword) || Contains(u.Name, keyword))
+            .Take(max).ToList());
+
+    private static bool Contains(string? source, string keyword) =>
+        source is not null && source.Contains(keyword, StringComparison.OrdinalIgnoreCase);
 }

@@ -49,6 +49,8 @@ export interface Course {
   courseName: string
   hours: number
   credit: number
+  /** 课程容量上限；null 表示不限容量 */
+  capacity?: number | null
 }
 
 /** 学生列表项 */
@@ -99,6 +101,36 @@ export interface AvailableCourse {
   hours: number
   credit: number
   inPlan: boolean
+  /** 课程容量上限；null 表示不限容量 */
+  capacity?: number | null
+  /** 当前已选人数 */
+  enrolledCount: number
+  /** 剩余名额；不限容量时为 null */
+  remaining?: number | null
+  /** 是否已满员 */
+  full: boolean
+  /** 与已选课程的上课时间冲突说明；无冲突为 null */
+  conflict?: string | null
+}
+
+/** 选课规则与当前状态（学生端选课中心顶部提示） */
+export interface SelectionRules {
+  /** 当前是否处于可选/可退时间窗口内（未配置窗口时为 true） */
+  windowOpen: boolean
+  /** 是否配置了选课时间窗口（开始或结束时间任一非空） */
+  windowConfigured: boolean
+  startsAt?: string | null
+  endsAt?: string | null
+  /** 选课学分上限；null 表示不限制 */
+  maxCredits?: number | null
+  /** 当前已选课程总学分 */
+  selectedCredits: number
+  /** 剩余可选学分；未设上限时为 null */
+  remainingCredits?: number | null
+  /** 服务器当前时间 */
+  serverTime: string
+  /** 面向学生的规则说明，例如「选课进行中，截止 2026-12-20 23:59」 */
+  message: string
 }
 
 /** 成绩单行 */
@@ -350,4 +382,126 @@ export interface ScheduleSlotInput {
   endSection: number
   classroom: string
   weekRange: string
+}
+
+/* ===================== 全局搜索 ===================== */
+
+/** 全局搜索单条结果 */
+export interface SearchItem {
+  /** 结果唯一标识（DOM key 用），例如 student:2026001 */
+  id: string
+  /** 主标题，如学生姓名、课程名、公告标题 */
+  title: string
+  /** 副标题，如「软件工程 · 2026001」「3 学分 · 48 学时」 */
+  subtitle: string
+  /** 右侧增强信息（可为空） */
+  meta?: string | null
+  /** 点击后跳转的路由路径 */
+  route: string
+  /** 点击后附加的查询参数，如 { sno: '2026001' } */
+  query?: Record<string, string> | null
+}
+
+/** 全局搜索结果分组 */
+export interface SearchGroup {
+  /** 分组键：student / course / major / account / score / announcement */
+  key: string
+  /** 分组显示名，如「学生档案」 */
+  label: string
+  /** 该分组实际命中总数（可能大于 items.length） */
+  total: number
+  items: SearchItem[]
+}
+
+/** 全局搜索响应 */
+export interface SearchResponse {
+  keyword: string
+  /** 本次返回的结果条目总数 */
+  total: number
+  groups: SearchGroup[]
+}
+
+/* ===================== 教务公告 ===================== */
+
+/** 公告状态：草稿 / 已发布 / 已撤回 */
+export type AnnouncementStatus = 'Draft' | 'Published' | 'Withdrawn'
+
+/** 公告分类（前后端共用口径） */
+export const AnnouncementCategories = [
+  '教务通知',
+  '选课安排',
+  '考试安排',
+  '成绩公告',
+  '系统公告',
+] as const
+
+/** 公告目标角色：null 表示全体 */
+export type AnnouncementTargetRole = string | null
+
+/** 教务公告 */
+export interface AnnouncementItem {
+  id: number
+  title: string
+  category: string
+  /** null = 全体可见；否则为角色名（系统管理员 / 教师 / 学生） */
+  targetRole?: string | null
+  /** 列表摘要（纯文本，前端取 content 前若干字） */
+  summary: string
+  content: string
+  pinned: boolean
+  status: AnnouncementStatus | string
+  publisherName: string
+  publishedAt?: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+/** 新建 / 编辑公告的请求体 */
+export interface AnnouncementInput {
+  title: string
+  category: string
+  targetRole?: string | null
+  content: string
+  pinned: boolean
+  /** 仅新建时生效：true 表示保存后立即发布 */
+  publishNow?: boolean
+}
+
+/* ===================== 教务设置 ===================== */
+
+/** 系统教务设置（管理员维护） */
+export interface SystemSettings {
+  /** 当前学期名称，如「2026-2027 学年第一学期」 */
+  term: string
+  /** 选课开放开始时间，格式 YYYY-MM-DDTHH:mm:ss；null 表示不限制 */
+  selectionWindowStart?: string | null
+  /** 选课开放结束时间，格式 YYYY-MM-DDTHH:mm:ss；null 表示不限制 */
+  selectionWindowEnd?: string | null
+  /** 选课学分上限；null 表示不限制 */
+  maxCredits?: number | null
+  updatedAt?: string | null
+}
+
+/* ===================== 操作日志（审计） ===================== */
+
+/** 一条操作日志 */
+export interface AuditLogItem {
+  id: number
+  createdAt: string
+  userId?: number | null
+  loginName: string
+  name: string
+  roleName: string
+  /** HTTP 方法：POST / PUT / DELETE / PATCH */
+  method: string
+  /** 请求路径，如 /api/mark/save */
+  path: string
+  /** 规范化后的操作名称，如「保存成绩」 */
+  action: string
+  /** 补充说明（如课程名、学号、公告标题等） */
+  detail: string
+  statusCode: number
+  success: boolean
+  ip: string
+  durationMs: number
 }

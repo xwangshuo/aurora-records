@@ -31,6 +31,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '工作台', icon: 'DataLine' },
       },
       {
+        path: 'notice',
+        name: 'NoticeCenter',
+        component: () => import('@/views/notice/NoticeCenterView.vue'),
+        meta: { title: '教务公告', icon: 'Notification' },
+      },
+      {
         path: 'basic/major',
         name: 'Major',
         component: () => import('@/views/basic/MajorView.vue'),
@@ -81,6 +87,24 @@ const routes: RouteRecordRaw[] = [
         name: 'Transcript',
         component: () => import('@/views/score/TranscriptView.vue'),
         meta: { title: '我的成绩单', icon: 'Document', roles: [RoleNames.Student] },
+      },
+      {
+        path: 'system/announcement',
+        name: 'SystemAnnouncement',
+        component: () => import('@/views/system/AnnouncementManageView.vue'),
+        meta: { title: '公告管理', icon: 'Promotion', roles: [RoleNames.Admin] },
+      },
+      {
+        path: 'system/settings',
+        name: 'SystemSettings',
+        component: () => import('@/views/system/SettingsView.vue'),
+        meta: { title: '教务设置', icon: 'Setting', roles: [RoleNames.Admin] },
+      },
+      {
+        path: 'system/audit',
+        name: 'SystemAudit',
+        component: () => import('@/views/system/AuditLogView.vue'),
+        meta: { title: '操作日志', icon: 'Memo', roles: [RoleNames.Admin] },
       },
       {
         path: 'system/admin',
@@ -153,6 +177,7 @@ export const menuGroups: MenuGroup[] = [
     icon: 'DataLine',
     children: [
       { path: '/dashboard', title: '工作台', icon: 'DataLine' },
+      { path: '/notice', title: '教务公告', icon: 'Notification' },
     ],
   },
   {
@@ -190,6 +215,9 @@ export const menuGroups: MenuGroup[] = [
     title: '系统',
     icon: 'Avatar',
     children: [
+      { path: '/system/announcement', title: '公告管理', icon: 'Promotion', roles: [RoleNames.Admin] },
+      { path: '/system/settings', title: '教务设置', icon: 'Setting', roles: [RoleNames.Admin] },
+      { path: '/system/audit', title: '操作日志', icon: 'Memo', roles: [RoleNames.Admin] },
       { path: '/system/admin', title: '管理员账号', icon: 'Avatar', roles: [RoleNames.Admin] },
       { path: '/system/teacher', title: '教师账号', icon: 'UserFilled', roles: [RoleNames.Admin] },
     ],
