@@ -174,6 +174,14 @@ def student_exists(api: ApiClient, admin_token: str, sno: str) -> bool:
     return r.status == 200 and r.code == 0
 
 
+def find_group(data: dict | None, key: str) -> dict | None:
+    """按分组 key 从全局搜索响应中取出对应分组。"""
+    for group in (data or {}).get("groups") or []:
+        if group.get("key") == key:
+            return group
+    return None
+
+
 def cleanup_test_data(api: ApiClient, admin_token: str, course_id: str | None = None, verbose: bool = True) -> None:
     """清理本脚本的测试数据。任何一步失败都不抛出（清理是尽力而为，主流程会再断言确认）。"""
     notes = []
@@ -533,12 +541,270 @@ def run(api: ApiClient, chk: Checker) -> None:
     r = api.request("DELETE", f"/api/course-selection/{cid}", token=ctx["test_student"])
     chk.check("17 已有成绩的课程退选被拒绝（提示「已录入成绩」）", r.code != 0 and "已录入成绩" in r.message, f"code={r.code} msg={r.message}")
 
-    # -- 18 清理并确认 -------------------------------------------------------
+    # -- 18 全局搜索 ---------------------------------------------------------
+    r = api.request("GET", "/api/search?keyword=admin")
+    chk.check("18a 匿名访问全局搜索返回 401", r.status == 401, f"status={r.status}")
+
+    r = api.request("GET", "/api/search?keyword=2026001", token=admin)
+    student_group = find_group(r.data, "student")
+    student_items = (student_group or {}).get("items") or []
+    chk.check(
+        "18b 管理员搜索学号 2026001：命中 student 分组，条目路由 /basic/student 且 query.sno=2026001",
+        r.status == 200
+        and r.code == 0
+        and student_group is not None
+        and student_items
+        and student_items[0].get("route") == "/basic/student"
+        and (student_items[0].get("query") or {}).get("sno") == "2026001",
+        f"data={r.data}",
+    )
+
+    r = api.request("GET", f"/api/search?keyword={urllib.parse.quote('冒烟')}", token=ctx["teacher"])
+    teacher_groups = {g.get("key"): g for g in ((r.data or {}).get("groups") or [])}
+    course_items = (teacher_groups.get("course") or {}).get("items") or []
+    chk.check(
+        "18c 教师搜索「冒烟」：命中 course 分组，路由 /score/entry，不含 student 分组",
+        r.status == 200
+        and r.code == 0
+        and "course" in teacher_groups
+        and course_items
+        and course_items[0].get("route") == "/score/entry"
+        and "student" not in teacher_groups,
+        f"groups={list(teacher_groups)}",
+    )
+
+    r = api.request("GET", f"/api/search?keyword={urllib.parse.quote('冒烟')}", token=ctx["test_student"])
+    student_search_groups = {g.get("key"): g for g in ((r.data or {}).get("groups") or [])}
+    chk.check(
+        "18d 测试学生搜索「冒烟」：命中 score 分组，不含 student/account 分组",
+        r.status == 200
+        and r.code == 0
+        and "score" in student_search_groups
+        and "student" not in student_search_groups
+        and "account" not in student_search_groups,
+        f"groups={list(student_search_groups)}",
+    )
+
+    # -- 19 公告闭环 ---------------------------------------------------------
+    announcement_id = None
+    try:
+        ts = time.strftime("%Y%m%d%H%M%S")
+        title = f"冒烟测试公告-{ts}"
+        r = api.request(
+            "POST",
+            "/api/announcement",
+            token=admin,
+            body={
+                "title": title,
+                "category": "教务通知",
+                "targetRole": None,
+                "content": "这是冒烟脚本自动创建的测试公告，用于校验公告发布、可见性与撤回闭环。",
+                "pinned": False,
+                "publishNow": False,
+            },
+        )
+        announcement_id = r.data if isinstance(r.data, (int, str)) else None
+        chk.check(
+            "19a 管理员新建公告（草稿），返回公告 id",
+            r.status == 200 and r.code == 0 and announcement_id is not None,
+            f"status={r.status} code={r.code} data={r.data}",
+        )
+
+        r = api.request(
+            "GET",
+            f"/api/announcement/list?keyword={urllib.parse.quote(title)}&page=1&pageSize=10",
+            token=ctx["test_student"],
+        )
+        chk.check(
+            "19b 草稿公告对学生不可见：列表 total=0",
+            r.status == 200 and r.code == 0 and (r.data or {}).get("total") == 0,
+            f"data={r.data}",
+        )
+
+        if announcement_id is not None:
+            r = api.request("POST", f"/api/announcement/{announcement_id}/publish", token=admin)
+            chk.check(
+                "19c 管理员发布公告成功",
+                r.status == 200 and r.code == 0,
+                f"status={r.status} code={r.code} msg={r.message}",
+            )
+
+            r = api.request(
+                "GET",
+                f"/api/announcement/list?keyword={urllib.parse.quote(title)}&page=1&pageSize=10",
+                token=ctx["test_student"],
+            )
+            list_data = r.data or {}
+            list_ids = [item.get("id") for item in (list_data.get("items") or [])]
+            chk.check(
+                "19c 发布后学生列表命中公告，详情可访问",
+                r.status == 200
+                and r.code == 0
+                and list_data.get("total", 0) >= 1
+                and announcement_id in list_ids,
+                f"total={list_data.get('total')} ids={list_ids}",
+            )
+            r = api.request("GET", f"/api/announcement/{announcement_id}", token=ctx["test_student"])
+            chk.check("19c 学生查看公告详情 code=0", r.status == 200 and r.code == 0, f"status={r.status} code={r.code}")
+
+            r = api.request("GET", "/api/announcement/manage", token=ctx["test_student"])
+            chk.check("19d 学生访问公告管理接口返回 403", r.status == 403, f"status={r.status}")
+
+            r = api.request("POST", f"/api/announcement/{announcement_id}/withdraw", token=admin)
+            chk.check(
+                "19e 管理员撤回公告成功",
+                r.status == 200 and r.code == 0,
+                f"status={r.status} code={r.code} msg={r.message}",
+            )
+            r = api.request("GET", f"/api/announcement/{announcement_id}", token=ctx["test_student"])
+            chk.check(
+                "19e 撤回后学生查看详情返回 404 或 code!=0",
+                r.status == 404 or r.code != 0,
+                f"status={r.status} code={r.code}",
+            )
+    finally:
+        if announcement_id is not None:
+            r = api.request("DELETE", f"/api/announcement/{announcement_id}", token=admin)
+            chk.check(
+                "19f 删除测试公告",
+                r.status == 200 and r.code == 0,
+                f"status={r.status} code={r.code} msg={r.message}",
+            )
+
+    # -- 20 教务设置与选课规则 -----------------------------------------------
+    r = api.request("GET", "/api/settings", token=ctx["test_student"])
+    chk.check("20a 学生访问教务设置返回 403", r.status == 403, f"status={r.status}")
+
+    r = api.request("GET", "/api/settings", token=admin)
+    settings_data = r.data or {}
+    chk.check(
+        "20a 管理员读取教务设置，学期名称非空",
+        r.status == 200 and r.code == 0 and bool(settings_data.get("term")),
+        f"data={settings_data}",
+    )
+
+    rules_token = ctx["test_student"] or ctx["student"]
+    r = api.request("GET", "/api/course-selection/rules", token=rules_token)
+    chk.check(
+        "20b 测试学生读取选课规则，默认窗口开放",
+        r.status == 200 and r.code == 0 and r.data and r.data.get("windowOpen") is True,
+        f"data={r.data}",
+    )
+
+    original_settings = {
+        "term": settings_data.get("term"),
+        "selectionWindowStart": settings_data.get("selectionWindowStart"),
+        "selectionWindowEnd": settings_data.get("selectionWindowEnd"),
+        "maxCredits": settings_data.get("maxCredits"),
+    }
+    try:
+        now_ts = time.time()
+        past_start = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(now_ts - 2 * 3600))
+        past_end = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(now_ts - 3600))
+        r = api.request(
+            "PUT",
+            "/api/settings",
+            token=admin,
+            body={
+                "term": original_settings["term"],
+                "selectionWindowStart": past_start,
+                "selectionWindowEnd": past_end,
+                "maxCredits": None,
+            },
+        )
+        chk.check(
+            "20c 管理员设置已关闭的选课窗口（过去时间）保存成功",
+            r.status == 200 and r.code == 0,
+            f"status={r.status} code={r.code} msg={r.message}",
+        )
+
+        r = api.request("GET", "/api/course-selection/rules", token=rules_token)
+        chk.check(
+            "20c 窗口关闭后学生规则 windowOpen=false",
+            r.status == 200 and r.code == 0 and r.data and r.data.get("windowOpen") is False,
+            f"data={r.data}",
+        )
+
+        # 测试学生已选完全部培养计划课程：临时新增一门不在计划内的课程，用于验证“窗口关闭不可选课”
+        temp_course_id = None
+        try:
+            created = api.request(
+                "POST",
+                "/api/course",
+                token=admin,
+                body={"courseName": "冒烟规则校验课程", "hours": 16, "credit": 1, "capacity": None},
+            )
+            if created.status == 200 and created.code == 0 and isinstance(created.data, str):
+                temp_course_id = created.data
+
+            avail = api.request("GET", "/api/course-selection/available", token=rules_token)
+            avail_items = avail.data or []
+            target = next((c for c in avail_items if c.get("courseId") == temp_course_id), None)
+            if target:
+                r = api.request(
+                    "POST",
+                    "/api/course-selection",
+                    token=rules_token,
+                    body={"courseId": target.get("courseId")},
+                )
+                chk.check(
+                    "20c 窗口关闭时选课被拒绝（提示「不在选课开放时间」）",
+                    r.code != 0 and "不在选课开放时间" in r.message,
+                    f"code={r.code} msg={r.message}",
+                )
+            else:
+                chk.check(
+                    "20c 窗口关闭时选课被拒绝（提示「不在选课开放时间」）",
+                    False,
+                    "无可选课程可断言",
+                )
+        finally:
+            if temp_course_id:
+                api.request("DELETE", f"/api/course/{temp_course_id}", token=admin)
+    finally:
+        restore_body = {
+            "term": original_settings["term"],
+            "selectionWindowStart": original_settings["selectionWindowStart"],
+            "selectionWindowEnd": original_settings["selectionWindowEnd"],
+            "maxCredits": original_settings["maxCredits"],
+        }
+        api.request("PUT", "/api/settings", token=admin, body=restore_body)
+        r = api.request("GET", "/api/course-selection/rules", token=rules_token)
+        chk.check(
+            "20c 恢复教务设置后选课规则 windowOpen=true",
+            r.status == 200 and r.code == 0 and r.data and r.data.get("windowOpen") is True,
+            f"data={r.data}",
+        )
+
+    # -- 21 操作日志 ---------------------------------------------------------
+    r = api.request("GET", "/api/audit/list?page=1&pageSize=5", token=admin)
+    audit_items = (r.data or {}).get("items") or []
+    chk.check(
+        "21a 管理员查询操作日志：total>=1，首条含 action/path/success 字段",
+        r.status == 200
+        and r.code == 0
+        and (r.data or {}).get("total", 0) >= 1
+        and audit_items
+        and all(k in audit_items[0] for k in ("action", "path", "success")),
+        f"data={r.data}",
+    )
+
+    r = api.request("GET", "/api/audit/list", token=ctx["test_student"])
+    chk.check("21b 学生查询操作日志返回 403", r.status == 403, f"status={r.status}")
+
+    r = api.request("GET", f"/api/audit/list?keyword={urllib.parse.quote('发布公告')}&page=1&pageSize=10", token=admin)
+    chk.check(
+        "21c 按关键词「发布公告」查询到 19c 发布的公告日志",
+        r.status == 200 and r.code == 0 and (r.data or {}).get("total", 0) >= 1,
+        f"data={r.data}",
+    )
+
+    # -- 22 清理并确认 -------------------------------------------------------
     student_token, ctx["test_student"] = ctx["test_student"], None
     del student_token
     cleanup_test_data(api, admin, course_id=cid, verbose=True)
     chk.check(
-        "18 清理完成：测试课程 / 测试教师 / 测试学生均已删除，演示数据未被改动",
+        "22 清理完成：测试课程 / 测试教师 / 测试学生均已删除，演示数据未被改动",
         find_course_id(api, admin, TEST_COURSE_NAME) is None
         and find_teacher(api, admin, TEST_TEACHER_LOGIN) is None
         and not student_exists(api, admin, TEST_STUDENT_SNO),
@@ -548,7 +814,7 @@ def run(api: ApiClient, chk: Checker) -> None:
     r = api.request("GET", "/api/dashboard/overview", token=admin)
     d = r.data or {}
     chk.check(
-        "19 清理后看板回到基线：4 专业 / 7 课程 / 120 学生 / 626 条选课记录",
+        "23 清理后看板回到基线：4 专业 / 7 课程 / 120 学生 / 626 条选课记录",
         d.get("majorCount") == 4 and d.get("courseCount") == 7 and d.get("studentCount") == 120 and d.get("selectionCount") == 626,
         f"data={d}",
     )
