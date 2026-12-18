@@ -11,10 +11,14 @@
   - 1 个管理员 admin/Admin@123
   - 3 个教师，工号 4 位，密码 工号@123
   - 学生账号：登录名=学号，密码 学号@123
-  - 每个学生 3-5 条选课记录，约 70% 已出分
+  - 每个学生 5 门本专业计划课程 + 0–2 门跨专业选修，约 70% 已出分
+  - 密码与 C# 端 PasswordHasher 一致：PBKDF2-HMAC-SHA256，16 字节盐、32 字节哈希、
+    迭代 100_000 次，存储格式 PBKDF2$<迭代次数>$<盐Base64>$<哈希Base64>
 输出：database/02_init_data.sql（UTF-8 带 BOM，CRLF）
 """
 
+import base64
+import hashlib
 import io
 import os
 import random
@@ -24,6 +28,27 @@ REF_DIR = os.path.join(BASE_DIR, 'reference')
 OUT_FILE = os.path.join(BASE_DIR, 'database', '02_init_data.sql')
 
 random.seed(20261005)
+
+# 密码哈希参数（须与 backend/src/StudentScore.Domain/Common/PasswordHasher.cs 保持一致）
+PBKDF2_ITERATIONS = 100_000
+PBKDF2_SALT_SIZE = 16
+PBKDF2_HASH_SIZE = 32
+
+
+def make_password_hasher(salt_rng):
+    """生成确定性 PBKDF2 哈希函数：盐由给定的种子随机数发生器顺序派生。"""
+
+    def hash_password(password):
+        salt = salt_rng.randbytes(PBKDF2_SALT_SIZE)
+        digest = hashlib.pbkdf2_hmac(
+            'sha256', password.encode('utf-8'), salt,
+            PBKDF2_ITERATIONS, dklen=PBKDF2_HASH_SIZE)
+        return 'PBKDF2$%d$%s$%s' % (
+            PBKDF2_ITERATIONS,
+            base64.b64encode(salt).decode('ascii'),
+            base64.b64encode(digest).decode('ascii'))
+
+    return hash_password
 
 # ---------------------------------------------------------------- 基础数据
 
@@ -207,20 +232,23 @@ def main():
     user_rows = []
     next_uid = USER_ID_BASE
 
+    # 密码盐使用独立种子随机数发生器，保证重新生成时哈希稳定可复现。
+    hash_pw = make_password_hasher(random.Random(20261005))
+
     admin_uid = next_uid
     next_uid += 1
-    user_rows.append((admin_uid, 'admin', 'Admin@123', '系统管理员', 1))
+    user_rows.append((admin_uid, 'admin', hash_pw('Admin@123'), '系统管理员', 1))
     admin_user_id = admin_uid
 
     teacher_user_ids = []
     for no, tname in TEACHERS:
-        user_rows.append((next_uid, no, '%s@123' % no, tname, 1))
+        user_rows.append((next_uid, no, hash_pw('%s@123' % no), tname, 1))
         teacher_user_ids.append(next_uid)
         next_uid += 1
 
     student_user_id_map = {}
     for (sno, sname, _g, _bd, _mid) in students:
-        user_rows.append((next_uid, sno, '%s@123' % sno, sname, 1))
+        user_rows.append((next_uid, sno, hash_pw('%s@123' % sno), sname, 1))
         student_user_id_map[sno] = next_uid
         next_uid += 1
 
