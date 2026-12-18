@@ -39,7 +39,7 @@
     {
       "label": "init-database",
       "type": "shell",
-      "command": "sqlcmd -S '(localdb)\\MSSQLLocalDB' -E -C -f 65001 -b -i database/01_create_database.sql && sqlcmd -S '(localdb)\\MSSQLLocalDB' -E -C -f 65001 -b -i database/02_init_data.sql",
+      "command": "sqlcmd -S '(localdb)\\MSSQLLocalDB' -E -C -f 65001 -b -i database/01_create_database.sql && sqlcmd -S '(localdb)\\MSSQLLocalDB' -E -C -f 65001 -b -i database/02_init_data.sql && sqlcmd -S '(localdb)\\MSSQLLocalDB' -E -C -f 65001 -b -i database/03_course_schedule.sql",
       "options": { "cwd": "${workspaceFolder}/database/.." },
       "problemMatcher": []
     }
