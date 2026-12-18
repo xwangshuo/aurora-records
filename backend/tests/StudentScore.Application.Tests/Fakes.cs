@@ -173,6 +173,42 @@ internal sealed class InMemoryCourseRepository : ICourseRepository
         Task.FromResult(Courses.Count == 0 ? null : Courses.Max(c => c.CourseID));
 }
 
+/// <summary>内存版专业仓储（仅实现学生服务测试用到的方法）。</summary>
+internal sealed class InMemoryMajorRepository : IMajorRepository
+{
+    public List<Major> Majors { get; } = [];
+
+    public Task<bool> ExistsAsync(string majorId) =>
+        Task.FromResult(Majors.Any(m => m.MajorID == majorId));
+
+    public Task<Major?> GetByIdAsync(string majorId) =>
+        Task.FromResult(Majors.FirstOrDefault(m => m.MajorID == majorId));
+
+    public Task<(int Total, IReadOnlyList<Major> Items)> GetPagedAsync(string? keyword, int page, int pageSize) =>
+        throw new NotSupportedException("本内存替身未实现 GetPagedAsync。");
+
+    public Task<IReadOnlyList<Major>> GetAllAsync() =>
+        throw new NotSupportedException("本内存替身未实现 GetAllAsync。");
+
+    public Task AddAsync(Major major) =>
+        throw new NotSupportedException("本内存替身未实现 AddAsync。");
+
+    public Task UpdateAsync(Major major) =>
+        throw new NotSupportedException("本内存替身未实现 UpdateAsync。");
+
+    public Task DeleteAsync(string majorId) =>
+        throw new NotSupportedException("本内存替身未实现 DeleteAsync。");
+
+    public Task<bool> HasStudentsAsync(string majorId) =>
+        throw new NotSupportedException("本内存替身未实现 HasStudentsAsync。");
+
+    public Task<int> CountAsync() =>
+        throw new NotSupportedException("本内存替身未实现 CountAsync。");
+
+    public Task<string?> GetMaxIdAsync() =>
+        throw new NotSupportedException("本内存替身未实现 GetMaxIdAsync。");
+}
+
 /// <summary>内存版学生仓储（仅实现服务测试用到的方法）。</summary>
 internal sealed class InMemoryStudentRepository : IStudentRepository
 {
@@ -499,6 +535,19 @@ internal sealed class InMemoryMarkRepository : IMarkRepository
         }
 
         return Task.FromResult(added);
+    }
+
+    public Task<int> RemovePlanForStudentAsync(string oldMajorId, string sno)
+    {
+        var oldPlanCourses = PlanByMajor.GetValueOrDefault(oldMajorId) ?? [];
+        var removed = Marks.RemoveAll(m =>
+            m.Sno == sno && m.MarkValue is null && oldPlanCourses.Contains(m.CourseID));
+        foreach (var courseId in oldPlanCourses)
+        {
+            PlanPairs.Remove((sno, courseId));
+        }
+
+        return Task.FromResult(removed);
     }
 
     public Task<int> DeleteNoScoreAsync(string majorId, string courseId)

@@ -23,7 +23,7 @@ public class AuthServiceTests
         {
             UserID = 5,
             LoginName = "2026001",
-            Password = password,
+            Password = PasswordHasher.Hash(password),
             Name = "王小明",
             IsAvailable = available,
         });
@@ -112,7 +112,9 @@ public class AuthServiceTests
             }));
 
         Assert.Contains("不能少于 6 位", exception.Message);
-        Assert.Equal(StudentPassword, users.Users[0].Password);
+        // 拒绝修改后，存储的仍是原密码的哈希，且不等于明文。
+        Assert.True(PasswordHasher.Verify(users.Users[0].Password, StudentPassword));
+        Assert.NotEqual(StudentPassword, users.Users[0].Password);
     }
 
     [Fact]
@@ -143,7 +145,11 @@ public class AuthServiceTests
             NewPassword = "new-password-123",
         });
 
-        Assert.Equal("new-password-123", users.Users[0].Password);
+        // 落库的是新密码的哈希：可校验新密码、旧密码失效，且存储值不等于明文。
+        var stored = users.Users[0].Password;
+        Assert.True(PasswordHasher.Verify(stored, "new-password-123"));
+        Assert.False(PasswordHasher.Verify(stored, StudentPassword));
+        Assert.NotEqual("new-password-123", stored);
     }
 
     [Fact]

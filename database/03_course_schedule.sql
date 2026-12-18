@@ -24,6 +24,14 @@ BEGIN
 END
 GO
 
+-- 课程号外键列的非聚集索引，便于按课程查询课表；脚本可重复执行，已存在则跳过。
+IF NOT EXISTS (SELECT 1 FROM sys.indexes
+    WHERE name = N'IX_CourseSchedule_Course' AND object_id = OBJECT_ID(N'dbo.CourseSchedule'))
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_CourseSchedule_Course ON dbo.CourseSchedule (CourseID ASC);
+END
+GO
+
 EXEC sp_addextendedproperty 'MS_Description', N'课程时间表', 'SCHEMA', N'dbo', 'TABLE', N'CourseSchedule'
 GO
 EXEC sp_addextendedproperty 'MS_Description', N'星期（1=周一 … 7=周日）', 'SCHEMA', N'dbo', 'TABLE', N'CourseSchedule', 'COLUMN', N'Weekday'

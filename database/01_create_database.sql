@@ -91,7 +91,7 @@ GO
 CREATE TABLE dbo.[Users] (
    UserID               bigint               NOT NULL,
    LoginName            nvarchar(20)         NOT NULL,
-   [Password]           nvarchar(50)         NOT NULL,
+   [Password]           nvarchar(200)       NOT NULL,
    [Name]               nvarchar(20)         NOT NULL,
    [IsAvailable]        bit                  NOT NULL CONSTRAINT DF_Users_IsAvailable DEFAULT 1,
    CONSTRAINT PK_USERS PRIMARY KEY (UserID)
@@ -104,7 +104,7 @@ EXEC sp_addextendedproperty 'MS_Description', N'用户编号', 'SCHEMA', N'dbo',
 GO
 EXEC sp_addextendedproperty 'MS_Description', N'登录名', 'SCHEMA', N'dbo', 'TABLE', N'Users', 'COLUMN', N'LoginName'
 GO
-EXEC sp_addextendedproperty 'MS_Description', N'密码', 'SCHEMA', N'dbo', 'TABLE', N'Users', 'COLUMN', N'Password'
+EXEC sp_addextendedproperty 'MS_Description', N'密码（PBKDF2 加盐哈希）', 'SCHEMA', N'dbo', 'TABLE', N'Users', 'COLUMN', N'Password'
 GO
 EXEC sp_addextendedproperty 'MS_Description', N'姓名', 'SCHEMA', N'dbo', 'TABLE', N'Users', 'COLUMN', N'Name'
 GO
@@ -114,7 +114,7 @@ GO
 CREATE UNIQUE NONCLUSTERED INDEX IX_Users_LoginName ON dbo.[Users] (LoginName ASC)
 GO
 
-CREATE NONCLUSTERED INDEX IX_Users_Login ON dbo.[Users] (LoginName ASC, [Password] ASC)
+CREATE NONCLUSTERED INDEX IX_Users_Login ON dbo.[Users] (LoginName ASC)
 GO
 
 /*==============================================================*/
