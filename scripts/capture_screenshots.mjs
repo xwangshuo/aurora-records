@@ -8,7 +8,7 @@
 //        默认还会尝试 %TEMP%\pw-shot\node_modules\playwright-core 与 frontend\node_modules\playwright-core
 //
 // 用法：
-//   node scripts/capture_screenshots.mjs [输出目录]     默认输出到 docs/screenshots/v3
+//   node scripts/capture_screenshots.mjs [输出目录]     默认输出到 docs/screenshots/v7-aurora
 //
 // 说明：脚本只读取数据，不修改数据库；登录态通过调用 POST /api/auth/login 获取令牌后写入 localStorage，
 //       与前端 src/stores/user.ts 的存储键（student-score-token / student-score-user）保持一致。
@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
-const OUT = path.resolve(process.argv[2] ?? path.join(ROOT, 'docs', 'screenshots', 'v3'))
+const OUT = path.resolve(process.argv[2] ?? path.join(ROOT, 'docs', 'screenshots', 'v7-aurora'))
 const WEB = process.env.WEB_BASE ?? 'http://localhost:4000'
 const API = process.env.API_BASE ?? 'http://localhost:5000'
 const VIEWPORT = { width: 1440, height: 900 }

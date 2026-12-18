@@ -16,7 +16,7 @@ public sealed class AuthService(
         var loginName = request.LoginName.Trim();
         var user = await users.GetByLoginNameAsync(loginName);
 
-        if (user is null || user.Password != request.Password)
+        if (user is null || !PasswordHasher.Verify(user.Password, request.Password))
         {
             throw new BusinessException("登录名或密码错误。", 401);
         }
@@ -71,7 +71,7 @@ public sealed class AuthService(
         var user = await users.GetByIdAsync(userId)
             ?? throw new BusinessException("登录已失效，请重新登录。", 401);
 
-        if (user.Password != request.OldPassword)
+        if (!PasswordHasher.Verify(user.Password, request.OldPassword))
         {
             throw new BusinessException("原密码不正确。");
         }
@@ -82,12 +82,12 @@ public sealed class AuthService(
             throw new BusinessException("新密码长度不能少于 6 位。");
         }
 
-        if (newPassword == request.OldPassword)
+        if (PasswordHasher.Verify(user.Password, newPassword))
         {
             throw new BusinessException("新密码不能与原密码相同。");
         }
 
-        user.Password = newPassword;
+        user.Password = PasswordHasher.Hash(newPassword);
         await users.UpdateAsync(user);
     }
 }

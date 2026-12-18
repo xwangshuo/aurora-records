@@ -31,7 +31,17 @@ public sealed class OpenXmlTranscriptExporter : ITranscriptExporter
     public string GetFileName(TranscriptDto transcript, TranscriptExportFormat format)
     {
         var suffix = format == TranscriptExportFormat.Docx ? "docx" : "xlsx";
-        return $"{transcript.Student.Name}-{transcript.Student.Sno}-成绩单.{suffix}";
+        // 清洗 Windows 文件名字符，避免姓名含非法字符时下载文件名非法。
+        var safeName = SanitizeFileName(transcript.Student.Name);
+        var safeSno = SanitizeFileName(transcript.Student.Sno);
+        return $"{safeName}-{safeSno}-成绩单.{suffix}";
+    }
+
+    /// <summary>剔除文件名字符（\ / : * ? " &lt; &gt; | 等），其余字符保留。</summary>
+    private static string SanitizeFileName(string value)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        return new string(value.Where(ch => !invalid.Contains(ch)).ToArray());
     }
 
     // ---------------------------------------------------------------- Word
@@ -56,11 +66,11 @@ public sealed class OpenXmlTranscriptExporter : ITranscriptExporter
 
             body.AppendChild(Paragraph(string.Empty, size: 12, spacingAfter: 120));
             body.AppendChild(Paragraph(
-                $"已获学分：{transcript.EarnedCredit:0.##}/{transcript.TotalCredit:0.##}    加权平均分：{transcript.AverageScore:0.##}    平均绩点：{transcript.AverageGradePoint:0.###}",
+                $"已获学分：{transcript.EarnedCredit:0.##}/{transcript.TotalCredit:0.##}    平均分：{transcript.AverageScore:0.##}    平均绩点：{transcript.AverageGradePoint:0.###}",
                 size: 21, bold: true));
 
             body.AppendChild(Paragraph(
-                "说明：绩点 =（成绩 - 50）/ 10，成绩低于 60 分按 0 计；加权平均分与平均绩点仅统计已出分课程。",
+                "说明：绩点 =（成绩 - 50）/ 10，成绩低于 60 分按 0 计；平均分与平均绩点仅统计已出分课程。",
                 size: 18, gray: true));
             body.AppendChild(Paragraph(
                 $"打印时间：{DateTime.Now:yyyy-MM-dd HH:mm}    学生成绩管理系统",
@@ -274,13 +284,13 @@ public sealed class OpenXmlTranscriptExporter : ITranscriptExporter
                 BoldCell($"B{rowIndex}", $"{transcript.EarnedCredit:0.##}/{transcript.TotalCredit:0.##}")));
             rowIndex++;
             sheetData.AppendChild(Row(rowIndex,
-                LabelCell($"A{rowIndex}", "加权平均分"), BoldCell($"B{rowIndex}", transcript.AverageScore.ToString("0.##"))));
+                LabelCell($"A{rowIndex}", "平均分"), BoldCell($"B{rowIndex}", transcript.AverageScore.ToString("0.##"))));
             rowIndex++;
             sheetData.AppendChild(Row(rowIndex,
                 LabelCell($"A{rowIndex}", "平均绩点"), BoldCell($"B{rowIndex}", transcript.AverageGradePoint.ToString("0.###"))));
             rowIndex += 2;
             sheetData.AppendChild(Row(rowIndex,
-                NoteCell($"A{rowIndex}", "说明：绩点 =（成绩 - 50）/ 10，低于 60 分按 0 计；加权平均分与平均绩点仅统计已出分课程。")));
+                NoteCell($"A{rowIndex}", "说明：绩点 =（成绩 - 50）/ 10，低于 60 分按 0 计；平均分与平均绩点仅统计已出分课程。")));
 
             worksheetPart.Worksheet.AppendChild(new S.MergeCells(
                 new S.MergeCell { Reference = "A1:G1" },

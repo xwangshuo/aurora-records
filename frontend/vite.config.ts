@@ -11,16 +11,18 @@ export default defineConfig({
     },
   },
   server: {
+    // 同时监听 IPv4 与 IPv6 回环，避免 localhost 解析到 127.0.0.1 时连接被拒
+    host: true,
     port: 4000,
     strictPort: true,
     proxy: {
       '/api': {
-        target: 'http://localhost:5000',
+        target: 'http://127.0.0.1:5000',
         changeOrigin: true,
       },
       // SignalR 需要 WebSocket 升级，单独代理 /hubs
       '/hubs': {
-        target: 'http://localhost:5000',
+        target: 'http://127.0.0.1:5000',
         changeOrigin: true,
         ws: true,
       },

@@ -3,6 +3,9 @@
 /* Created on:     2026/10/4 12:40:48                           */
 /*==============================================================*/
 
+-- å†å²åŸºçº¿ï¼ˆ2026-10-04 PowerDesigner å¯¼å‡ºï¼Œä»… 7 å¼ è¡¨ï¼Œç¼º MajorCourse / CourseSchedule ä¸åç»­å­—æ®µï¼‰ï¼Œ
+-- ä»…ä¾›å¯¹ç…§ï¼Œè¯·å‹¿ç›´æ¥æ‰§è¡Œï¼›ç°è¡Œåˆå§‹åŒ–è„šæœ¬ä¸º 01 â†’ 02 â†’ 03ã€‚
+
 
 if exists (select 1
    from sys.sysreferences r join sys.sysobjects o on (o.id = r.constid and o.type = 'F')
@@ -212,7 +215,7 @@ end
 
 select @CurrentUser = user_name() 
 execute sp_addextendedproperty 'MS_Description',  
-   '¿Î³Ì', 
+   'ï¿½Î³ï¿½', 
    'schema', @CurrentUser, 'table', 'Course'
 go
 
@@ -231,7 +234,7 @@ end
 
 select @CurrentUser = user_name()
 execute sp_addextendedproperty 'MS_Description', 
-   '¿Î³ÌºÅ',
+   'ï¿½Î³Ìºï¿½',
    'schema', @CurrentUser, 'table', 'Course', 'column', 'CourseID'
 go
 
@@ -250,7 +253,7 @@ end
 
 select @CurrentUser = user_name()
 execute sp_addextendedproperty 'MS_Description', 
-   '¿Î³ÌÃû³Æ',
+   'ï¿½Î³ï¿½ï¿½ï¿½ï¿½ï¿½',
    'schema', @CurrentUser, 'table', 'Course', 'column', 'CourseName'
 go
 
@@ -288,7 +291,7 @@ end
 
 select @CurrentUser = user_name()
 execute sp_addextendedproperty 'MS_Description', 
-   'Ñ§·Ö',
+   'Ñ§ï¿½ï¿½',
    'schema', @CurrentUser, 'table', 'Course', 'column', 'Credit'
 go
 
@@ -344,7 +347,7 @@ end
 
 select @CurrentUser = user_name()
 execute sp_addextendedproperty 'MS_Description', 
-   '×¨Òµ±àºÅ',
+   '×¨Òµï¿½ï¿½ï¿½',
    'schema', @CurrentUser, 'table', 'Major', 'column', 'MajorID'
 go
 
@@ -363,7 +366,7 @@ end
 
 select @CurrentUser = user_name()
 execute sp_addextendedproperty 'MS_Description', 
-   '×¨ÒµÃû³Æ',
+   '×¨Òµï¿½ï¿½ï¿½ï¿½',
    'schema', @CurrentUser, 'table', 'Major', 'column', 'MajorName'
 go
 
@@ -391,7 +394,7 @@ end
 
 select @CurrentUser = user_name() 
 execute sp_addextendedproperty 'MS_Description',  
-   '³É¼¨', 
+   'ï¿½É¼ï¿½', 
    'schema', @CurrentUser, 'table', 'Mark'
 go
 
@@ -410,7 +413,7 @@ end
 
 select @CurrentUser = user_name()
 execute sp_addextendedproperty 'MS_Description', 
-   'Ñ§ºÅ',
+   'Ñ§ï¿½ï¿½',
    'schema', @CurrentUser, 'table', 'Mark', 'column', 'Sno'
 go
 
@@ -429,7 +432,7 @@ end
 
 select @CurrentUser = user_name()
 execute sp_addextendedproperty 'MS_Description', 
-   '¿Î³ÌºÅ',
+   'ï¿½Î³Ìºï¿½',
    'schema', @CurrentUser, 'table', 'Mark', 'column', 'CourseID'
 go
 
@@ -448,7 +451,7 @@ end
 
 select @CurrentUser = user_name()
 execute sp_addextendedproperty 'MS_Description', 
-   '³É¼¨',
+   'ï¿½É¼ï¿½',
    'schema', @CurrentUser, 'table', 'Mark', 'column', 'Mark'
 go
 
@@ -505,7 +508,7 @@ end
 
 select @CurrentUser = user_name() 
 execute sp_addextendedproperty 'MS_Description',  
-   '½ÇÉ«', 
+   'ï¿½ï¿½É«', 
    'schema', @CurrentUser, 'table', 'Roles'
 go
 
@@ -524,7 +527,7 @@ end
 
 select @CurrentUser = user_name()
 execute sp_addextendedproperty 'MS_Description', 
-   '½ÇÉ«±àºÅ',
+   'ï¿½ï¿½É«ï¿½ï¿½ï¿½',
    'schema', @CurrentUser, 'table', 'Roles', 'column', 'RoleID'
 go
 
@@ -543,7 +546,7 @@ end
 
 select @CurrentUser = user_name()
 execute sp_addextendedproperty 'MS_Description', 
-   '½ÇÉ«Ãû³Æ',
+   'ï¿½ï¿½É«ï¿½ï¿½ï¿½ï¿½',
    'schema', @CurrentUser, 'table', 'Roles', 'column', 'RoleName'
 go
 
@@ -573,7 +576,7 @@ end
 
 select @CurrentUser = user_name() 
 execute sp_addextendedproperty 'MS_Description',  
-   'Ñ§Éú', 
+   'Ñ§ï¿½ï¿½', 
    'schema', @CurrentUser, 'table', 'Student'
 go
 
@@ -592,7 +595,7 @@ end
 
 select @CurrentUser = user_name()
 execute sp_addextendedproperty 'MS_Description', 
-   'Ñ§ºÅ',
+   'Ñ§ï¿½ï¿½',
    'schema', @CurrentUser, 'table', 'Student', 'column', 'Sno'
 go
 
@@ -611,7 +614,7 @@ end
 
 select @CurrentUser = user_name()
 execute sp_addextendedproperty 'MS_Description', 
-   'ĞÕÃû',
+   'ï¿½ï¿½ï¿½ï¿½',
    'schema', @CurrentUser, 'table', 'Student', 'column', 'Name'
 go
 
@@ -630,7 +633,7 @@ end
 
 select @CurrentUser = user_name()
 execute sp_addextendedproperty 'MS_Description', 
-   'ĞÔ±ğ',
+   'ï¿½Ô±ï¿½',
    'schema', @CurrentUser, 'table', 'Student', 'column', 'Gender'
 go
 
@@ -649,7 +652,7 @@ end
 
 select @CurrentUser = user_name()
 execute sp_addextendedproperty 'MS_Description', 
-   '³öÉúÈÕÆÚ',
+   'ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½',
    'schema', @CurrentUser, 'table', 'Student', 'column', 'Birthday'
 go
 
@@ -668,7 +671,7 @@ end
 
 select @CurrentUser = user_name()
 execute sp_addextendedproperty 'MS_Description', 
-   '×¨Òµ±àºÅ',
+   '×¨Òµï¿½ï¿½ï¿½',
    'schema', @CurrentUser, 'table', 'Student', 'column', 'MajorID'
 go
 
@@ -728,7 +731,7 @@ end
 
 select @CurrentUser = user_name() 
 execute sp_addextendedproperty 'MS_Description',  
-   'ÓÃ»§', 
+   'ï¿½Ã»ï¿½', 
    'schema', @CurrentUser, 'table', 'Users'
 go
 
@@ -747,7 +750,7 @@ end
 
 select @CurrentUser = user_name()
 execute sp_addextendedproperty 'MS_Description', 
-   'ÓÃ»§±àºÅ',
+   'ï¿½Ã»ï¿½ï¿½ï¿½ï¿½',
    'schema', @CurrentUser, 'table', 'Users', 'column', 'UserID'
 go
 
@@ -766,7 +769,7 @@ end
 
 select @CurrentUser = user_name()
 execute sp_addextendedproperty 'MS_Description', 
-   'µÇÂ¼Ãû',
+   'ï¿½ï¿½Â¼ï¿½ï¿½',
    'schema', @CurrentUser, 'table', 'Users', 'column', 'LoginName'
 go
 
@@ -785,7 +788,7 @@ end
 
 select @CurrentUser = user_name()
 execute sp_addextendedproperty 'MS_Description', 
-   'ÃÜÂë',
+   'ï¿½ï¿½ï¿½ï¿½',
    'schema', @CurrentUser, 'table', 'Users', 'column', 'Password'
 go
 
@@ -804,7 +807,7 @@ end
 
 select @CurrentUser = user_name()
 execute sp_addextendedproperty 'MS_Description', 
-   'ĞÕÃû',
+   'ï¿½ï¿½ï¿½ï¿½',
    'schema', @CurrentUser, 'table', 'Users', 'column', 'Name'
 go
 
@@ -823,7 +826,7 @@ end
 
 select @CurrentUser = user_name()
 execute sp_addextendedproperty 'MS_Description', 
-   'ÊÇ·ñÓĞĞ§',
+   'ï¿½Ç·ï¿½ï¿½ï¿½Ğ§',
    'schema', @CurrentUser, 'table', 'Users', 'column', 'IsAvailable'
 go
 
@@ -871,7 +874,7 @@ end
 
 select @CurrentUser = user_name() 
 execute sp_addextendedproperty 'MS_Description',  
-   'ÓÃ»§½ÇÉ«', 
+   'ï¿½Ã»ï¿½ï¿½ï¿½É«', 
    'schema', @CurrentUser, 'table', 'UsersInRoles'
 go
 
@@ -890,7 +893,7 @@ end
 
 select @CurrentUser = user_name()
 execute sp_addextendedproperty 'MS_Description', 
-   '½ÇÉ«±àºÅ',
+   'ï¿½ï¿½É«ï¿½ï¿½ï¿½',
    'schema', @CurrentUser, 'table', 'UsersInRoles', 'column', 'RoleID'
 go
 
@@ -909,7 +912,7 @@ end
 
 select @CurrentUser = user_name()
 execute sp_addextendedproperty 'MS_Description', 
-   'ÓÃ»§±àºÅ',
+   'ï¿½Ã»ï¿½ï¿½ï¿½ï¿½',
    'schema', @CurrentUser, 'table', 'UsersInRoles', 'column', 'UserID'
 go
 

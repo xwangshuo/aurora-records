@@ -41,7 +41,7 @@ public sealed class UserService(
             {
                 UserID = IdHelper.NextUserId(),
                 LoginName = loginName,
-                Password = password,
+                Password = PasswordHasher.Hash(password),
                 Name = request.Name.Trim(),
                 IsAvailable = request.IsAvailable,
             };
@@ -93,7 +93,7 @@ public sealed class UserService(
             {
                 UserID = IdHelper.NextUserId(),
                 LoginName = loginName,
-                Password = password,
+                Password = PasswordHasher.Hash(password),
                 Name = request.Name.Trim(),
                 IsAvailable = request.IsAvailable,
             };
@@ -166,7 +166,7 @@ public sealed class UserService(
             : request.NewPassword.Trim();
         EnsurePassword(password);
 
-        user.Password = password;
+        user.Password = PasswordHasher.Hash(password);
         await users.UpdateAsync(user);
     }
 
