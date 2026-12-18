@@ -292,18 +292,21 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   min-height: 100vh;
 }
 
-/* ============ 侧栏 ============ */
+/* ============ 侧栏（悬浮深靛圆角导航卡） ============ */
 .shell__aside {
   position: fixed;
-  inset: 0 auto 0 0;
+  inset: 16px auto 16px 16px;
   z-index: 30;
   display: flex;
   flex-direction: column;
-  width: 244px;
+  width: 236px;
   padding: 22px 14px 18px;
-  background: var(--pine);
-  color: rgba(244, 241, 232, 0.72);
-  border-right: 1px solid rgba(0, 0, 0, 0.35);
+  background: linear-gradient(168deg, #1d2450 0%, #141a38 52%, #10152e 100%);
+  color: rgba(226, 230, 250, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 24px;
+  box-shadow: 0 28px 64px -32px rgba(16, 21, 46, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
   transition: width 0.24s var(--ease-out), transform 0.24s var(--ease-out);
   overflow: hidden;
 }
@@ -313,10 +316,12 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background-image: linear-gradient(rgba(255, 255, 255, 0.028) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
-  background-size: 100% 44px, 44px 100%;
-  opacity: 0.55;
+  background:
+    radial-gradient(70% 34% at 50% 0%, rgba(139, 124, 255, 0.22), transparent 70%),
+    radial-gradient(60% 28% at 50% 100%, rgba(34, 184, 207, 0.12), transparent 70%),
+    linear-gradient(rgba(255, 255, 255, 0.024) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 44px, 44px 100%;
 }
 
 .brand {
@@ -325,12 +330,12 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   align-items: center;
   gap: 12px;
   padding: 2px 8px 20px;
-  color: #f7f3e9;
-  border-bottom: 1px solid rgba(244, 241, 232, 0.12);
+  color: #f2f4ff;
+  border-bottom: 1px solid rgba(226, 230, 250, 0.12);
 }
 
 .brand:hover {
-  color: #f7f3e9;
+  color: #f2f4ff;
 }
 
 .brand__mark {
@@ -340,11 +345,13 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   height: 38px;
   flex-shrink: 0;
   font-family: var(--font-serif);
-  font-size: 19px;
-  color: var(--pine);
-  background: var(--brass-soft);
-  border-radius: 4px;
-  box-shadow: inset 0 0 0 1px rgba(169, 130, 63, 0.45);
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffffff;
+  background: var(--grad-primary);
+  border-radius: 12px;
+  box-shadow: 0 8px 20px -8px rgba(91, 91, 240, 0.8),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 
 .brand__text {
@@ -357,14 +364,15 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 
 .brand__name {
   font-family: var(--font-serif);
-  font-size: 18px;
-  letter-spacing: 0.12em;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
 }
 
 .brand__sub {
   font-size: 9px;
   letter-spacing: 0.22em;
-  color: rgba(244, 241, 232, 0.42);
+  color: rgba(226, 230, 250, 0.42);
 }
 
 .nav {
@@ -383,7 +391,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   margin: 14px 10px 7px;
   font-size: 10.5px;
   letter-spacing: 0.18em;
-  color: rgba(244, 241, 232, 0.32);
+  color: rgba(226, 230, 250, 0.34);
   white-space: nowrap;
 }
 
@@ -396,48 +404,45 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   display: flex;
   align-items: center;
   gap: 11px;
-  height: 38px;
-  padding: 0 10px;
-  margin-bottom: 2px;
-  border-radius: 4px;
-  color: rgba(244, 241, 232, 0.74);
+  height: 40px;
+  padding: 0 12px;
+  margin-bottom: 3px;
+  border-radius: 12px;
+  color: rgba(226, 230, 250, 0.74);
   font-size: 13.5px;
   white-space: nowrap;
-  transition: background-color 0.18s ease, color 0.18s ease;
+  transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .nav__link:hover {
-  background: rgba(255, 255, 255, 0.06);
-  color: #f7f3e9;
+  background: rgba(255, 255, 255, 0.07);
+  color: #f2f4ff;
 }
 
 .nav__link--active {
-  background: rgba(169, 130, 63, 0.16);
-  color: #fbf6ea;
+  background: var(--grad-primary);
+  color: #ffffff;
+  font-weight: 500;
+  box-shadow: 0 10px 22px -8px rgba(91, 91, 240, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.nav__link--active:hover {
+  background: var(--grad-primary-hover);
 }
 
 .nav__link--active .nav__icon {
-  color: #d8b473;
+  color: #ffffff;
 }
 
 .nav__tick {
-  position: absolute;
-  left: 0;
-  top: 9px;
-  bottom: 9px;
-  width: 2px;
-  border-radius: 2px;
-  background: transparent;
-}
-
-.nav__link--active .nav__tick {
-  background: var(--brass);
+  display: none;
 }
 
 .nav__icon {
   font-size: 16px;
   flex-shrink: 0;
-  color: rgba(244, 241, 232, 0.56);
+  color: rgba(226, 230, 250, 0.56);
 }
 
 .nav__label {
@@ -448,7 +453,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 .aside__foot {
   position: relative;
   padding-top: 12px;
-  border-top: 1px solid rgba(244, 241, 232, 0.12);
+  border-top: 1px solid rgba(226, 230, 250, 0.12);
 }
 
 .aside__meta {
@@ -458,7 +463,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   padding: 0 10px 10px;
   font-size: 10.5px;
   letter-spacing: 0.08em;
-  color: rgba(244, 241, 232, 0.4);
+  color: rgba(226, 230, 250, 0.42);
   white-space: nowrap;
   overflow: hidden;
 }
@@ -467,8 +472,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: #7fb59a;
-  box-shadow: 0 0 0 3px rgba(127, 181, 154, 0.14);
+  background: #5eead4;
+  box-shadow: 0 0 0 3px rgba(94, 234, 212, 0.16);
   flex-shrink: 0;
 }
 
@@ -480,17 +485,17 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   height: 32px;
   padding: 0 10px;
   border: 0;
-  border-radius: 4px;
+  border-radius: 10px;
   background: transparent;
-  color: rgba(244, 241, 232, 0.5);
+  color: rgba(226, 230, 250, 0.52);
   font-size: 12px;
   cursor: pointer;
   white-space: nowrap;
 }
 
 .aside__toggle:hover {
-  background: rgba(255, 255, 255, 0.05);
-  color: #f7f3e9;
+  background: rgba(255, 255, 255, 0.06);
+  color: #f2f4ff;
 }
 
 /* 收起态 */
@@ -517,37 +522,37 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   padding: 0;
 }
 
-.shell--collapsed .nav__link--active .nav__tick {
-  left: -12px;
-}
-
 /* ============ 主区域 ============ */
 .shell__main {
   flex: 1;
   min-width: 0;
-  margin-left: 244px;
+  margin-left: 268px;
   display: flex;
   flex-direction: column;
   transition: margin-left 0.24s var(--ease-out);
 }
 
 .shell--collapsed .shell__main {
-  margin-left: 76px;
+  margin-left: 108px;
 }
 
 .topbar {
   position: sticky;
-  top: 0;
+  top: 12px;
   z-index: 20;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  height: 64px;
-  padding: 0 26px 0 20px;
-  background: rgba(244, 241, 232, 0.88);
-  backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--hairline);
+  height: 60px;
+  margin: 16px 16px 0;
+  padding: 0 20px 0 16px;
+  background: rgba(255, 255, 255, 0.66);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 18px;
+  box-shadow: 0 0 0 1px rgba(99, 108, 180, 0.06), 0 16px 36px -28px rgba(35, 42, 90, 0.35);
 }
 
 .topbar__left,
@@ -564,7 +569,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   width: 32px;
   height: 32px;
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: 10px;
   background: transparent;
   color: var(--ink-3);
   cursor: pointer;
@@ -609,11 +614,11 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 32px;
-  padding: 0 8px 0 10px;
+  height: 34px;
+  padding: 0 8px 0 12px;
   border: 1px solid var(--hairline);
-  border-radius: 5px;
-  background: var(--surface);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.8);
   color: var(--ink-4);
   font-size: 12.5px;
   cursor: pointer;
@@ -629,7 +634,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   margin-left: auto;
   padding: 1px 5px;
   border: 1px solid var(--hairline);
-  border-radius: 3px;
+  border-radius: 6px;
   background: var(--paper-warm);
   font-family: var(--font-sans);
   font-size: 10px;
@@ -648,7 +653,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   gap: 9px;
   padding: 3px 6px 3px 3px;
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: 12px;
   background: transparent;
   cursor: pointer;
   color: var(--ink);
@@ -662,13 +667,15 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 .user-chip__avatar {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 4px;
-  background: var(--jade);
-  color: #f7f3e9;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--grad-primary);
+  color: #ffffff;
   font-family: var(--font-serif);
   font-size: 14px;
+  font-weight: 600;
+  box-shadow: 0 6px 14px -6px rgba(91, 91, 240, 0.6);
 }
 
 .user-chip__meta {
@@ -700,8 +707,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   position: fixed;
   inset: 0;
   z-index: 25;
-  background: rgba(19, 42, 34, 0.42);
-  backdrop-filter: blur(1px);
+  background: rgba(20, 26, 56, 0.45);
+  backdrop-filter: blur(2px);
 }
 
 /* ============ 页面切换 ============ */
@@ -747,7 +754,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 .command__input kbd {
   padding: 1px 6px;
   border: 1px solid var(--hairline);
-  border-radius: 3px;
+  border-radius: 6px;
   font-size: 10px;
   color: var(--ink-4);
   background: var(--paper-warm);
@@ -767,7 +774,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   gap: 11px;
   height: 42px;
   padding: 0 10px;
-  border-radius: 5px;
+  border-radius: 10px;
   cursor: pointer;
   color: var(--ink-2);
   font-size: 13.5px;
@@ -821,9 +828,9 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 
 @media (max-width: 900px) {
   .shell__aside {
-    transform: translateX(-100%);
-    width: 244px;
-    box-shadow: 24px 0 60px -40px rgba(0, 0, 0, 0.8);
+    transform: translateX(calc(-100% - 24px));
+    width: 236px;
+    box-shadow: 24px 0 60px -40px rgba(16, 21, 46, 0.8);
   }
 
   .shell--mobile-open .shell__aside {
@@ -831,7 +838,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   }
 
   .shell--collapsed .shell__aside {
-    width: 244px;
+    width: 236px;
   }
 
   .shell--collapsed .brand {
@@ -853,7 +860,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 
   .shell--collapsed .nav__link {
     justify-content: flex-start;
-    padding: 0 10px;
+    padding: 0 12px;
   }
 
   .shell__main,
@@ -862,6 +869,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   }
 
   .topbar {
+    margin: 12px 12px 0;
     padding: 0 14px;
   }
 

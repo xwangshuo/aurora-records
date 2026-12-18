@@ -207,25 +207,29 @@ async function handleSubmit() {
   display: grid;
   grid-template-columns: minmax(0, 1.08fr) minmax(430px, 0.92fr);
   min-height: 100vh;
-  background: var(--paper);
+  background: transparent;
 }
 
-/* ============ 左侧叙事区 ============ */
+/* ============ 左侧叙事区（深靛渐变 + 极光光斑） ============ */
 .login__story {
   position: relative;
   display: flex;
   flex-direction: column;
   padding: 34px 48px 30px;
   overflow: hidden;
-  background: radial-gradient(120% 90% at 12% 0%, #1e3b30 0%, #132a22 48%, #0f211b 100%);
-  color: rgba(244, 241, 232, 0.78);
+  background:
+    radial-gradient(90% 70% at 88% 8%, rgba(139, 124, 255, 0.35), transparent 58%),
+    radial-gradient(70% 55% at 8% 96%, rgba(34, 184, 207, 0.22), transparent 60%),
+    radial-gradient(45% 40% at 70% 80%, rgba(255, 128, 181, 0.14), transparent 62%),
+    linear-gradient(152deg, #262c66 0%, #1b2150 46%, #12172f 100%);
+  color: rgba(226, 230, 250, 0.78);
 }
 
 .story__grid {
   position: absolute;
   inset: 0;
-  background-image: linear-gradient(rgba(244, 241, 232, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(244, 241, 232, 0.032) 1px, transparent 1px);
+  background-image: linear-gradient(rgba(226, 230, 250, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(226, 230, 250, 0.036) 1px, transparent 1px);
   background-size: 100% 56px, 56px 100%;
   mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.9), transparent 88%);
   pointer-events: none;
@@ -237,8 +241,9 @@ async function handleSubmit() {
   bottom: -120px;
   font-family: var(--font-serif);
   font-size: 420px;
+  font-weight: 800;
   line-height: 1;
-  color: rgba(244, 241, 232, 0.035);
+  color: rgba(226, 230, 250, 0.04);
   user-select: none;
   pointer-events: none;
 }
@@ -250,7 +255,7 @@ async function handleSubmit() {
   gap: 12px;
   font-size: 11px;
   letter-spacing: 0.16em;
-  color: rgba(244, 241, 232, 0.46);
+  color: rgba(226, 230, 250, 0.5);
 }
 
 .story__seal {
@@ -258,12 +263,14 @@ async function handleSubmit() {
   place-items: center;
   width: 34px;
   height: 34px;
-  border: 1px solid rgba(217, 176, 110, 0.5);
-  border-radius: 3px;
-  color: #d9b06e;
+  border: 1px solid rgba(168, 157, 255, 0.55);
+  border-radius: 10px;
+  color: #b9b0ff;
   font-family: var(--font-serif);
   font-size: 12px;
+  font-weight: 600;
   letter-spacing: 0.08em;
+  background: rgba(139, 124, 255, 0.12);
 }
 
 .story__content {
@@ -278,18 +285,19 @@ async function handleSubmit() {
 
 .story__eyebrow {
   font-size: 11px;
+  font-weight: 600;
   letter-spacing: 0.26em;
-  color: #d9b06e;
+  color: #a89dff;
 }
 
 .story__title {
   margin-top: 16px;
   font-family: var(--font-serif);
   font-size: clamp(38px, 4.4vw, 58px);
-  font-weight: 600;
+  font-weight: 800;
   line-height: 1.16;
   letter-spacing: 0.01em;
-  color: #f7f3e9;
+  color: #f4f6ff;
 }
 
 .story__desc {
@@ -297,7 +305,7 @@ async function handleSubmit() {
   max-width: 46ch;
   font-size: 13.5px;
   line-height: 1.9;
-  color: rgba(244, 241, 232, 0.62);
+  color: rgba(226, 230, 250, 0.64);
 }
 
 .story__specimen {
@@ -305,10 +313,13 @@ async function handleSubmit() {
   width: min(100%, 470px);
   margin-top: 34px;
   padding: 20px 22px 16px;
-  background: #faf6ec;
+  background: rgba(255, 255, 255, 0.94);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
   color: var(--ink);
-  border-radius: 6px;
-  box-shadow: 0 30px 70px -40px rgba(0, 0, 0, 0.85), 0 1px 0 rgba(255, 255, 255, 0.4) inset;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 18px;
+  box-shadow: 0 34px 74px -40px rgba(10, 14, 34, 0.9), 0 1px 0 rgba(255, 255, 255, 0.6) inset;
   transform: rotate(-1.15deg);
 }
 
@@ -316,8 +327,8 @@ async function handleSubmit() {
   content: "";
   position: absolute;
   inset: 6px;
-  border: 1px solid rgba(28, 35, 31, 0.14);
-  border-radius: 3px;
+  border: 1px solid rgba(91, 91, 240, 0.12);
+  border-radius: 13px;
   pointer-events: none;
 }
 
@@ -327,7 +338,7 @@ async function handleSubmit() {
   justify-content: space-between;
   gap: 12px;
   padding-bottom: 12px;
-  border-bottom: 1px solid rgba(28, 35, 31, 0.18);
+  border-bottom: 1px solid rgba(25, 31, 58, 0.16);
 }
 
 .specimen__kicker {
@@ -340,6 +351,7 @@ async function handleSubmit() {
   margin-top: 3px;
   font-family: var(--font-serif);
   font-size: 19px;
+  font-weight: 700;
   letter-spacing: 0.14em;
   color: var(--ink);
 }
@@ -368,7 +380,7 @@ async function handleSubmit() {
 }
 
 .specimen__table {
-  border-top: 1px solid rgba(28, 35, 31, 0.12);
+  border-top: 1px solid rgba(25, 31, 58, 0.1);
 }
 
 .specimen__tr {
@@ -377,7 +389,7 @@ async function handleSubmit() {
   align-items: center;
   gap: 8px;
   padding: 7px 0;
-  border-bottom: 1px solid rgba(28, 35, 31, 0.08);
+  border-bottom: 1px solid rgba(25, 31, 58, 0.07);
   font-size: 11px;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
@@ -388,7 +400,7 @@ async function handleSubmit() {
   letter-spacing: 0.12em;
   color: var(--ink-4);
   padding: 6px 0;
-  border-bottom-color: rgba(28, 35, 31, 0.16);
+  border-bottom-color: rgba(25, 31, 58, 0.14);
 }
 
 .specimen__tr span:not(.specimen__course) {
@@ -417,16 +429,16 @@ async function handleSubmit() {
   width: 62px;
   height: 62px;
   margin-top: -30px;
-  border: 2px solid rgba(166, 58, 43, 0.66);
+  border: 2px solid rgba(229, 72, 77, 0.6);
   border-radius: 50%;
-  color: rgba(166, 58, 43, 0.78);
+  color: rgba(229, 72, 77, 0.75);
   font-family: var(--font-serif);
   font-size: 9px;
   line-height: 1.35;
   text-align: center;
   letter-spacing: 0.1em;
   transform: rotate(-9deg);
-  background: rgba(250, 246, 236, 0.6);
+  background: rgba(255, 255, 255, 0.65);
 }
 
 .story__foot {
@@ -437,14 +449,14 @@ async function handleSubmit() {
   flex-wrap: wrap;
   font-size: 10.5px;
   letter-spacing: 0.1em;
-  color: rgba(244, 241, 232, 0.38);
+  color: rgba(226, 230, 250, 0.4);
 }
 
 .story__dot {
   width: 3px;
   height: 3px;
   border-radius: 50%;
-  background: rgba(244, 241, 232, 0.28);
+  background: rgba(226, 230, 250, 0.3);
 }
 
 /* ============ 右侧登录 ============ */
@@ -453,7 +465,7 @@ async function handleSubmit() {
   align-items: center;
   justify-content: center;
   padding: 40px 48px;
-  background: var(--paper);
+  background: transparent;
 }
 
 .panel__inner {
@@ -475,22 +487,28 @@ async function handleSubmit() {
   place-items: center;
   width: 26px;
   height: 26px;
-  border: 1px solid var(--hairline-strong);
-  border-radius: 3px;
+  border: 0;
+  border-radius: 8px;
   font-family: var(--font-serif);
   font-size: 13px;
-  color: var(--ink);
+  font-weight: 700;
+  color: #ffffff;
+  background: var(--grad-primary);
+  box-shadow: 0 5px 12px -5px rgba(91, 91, 240, 0.6);
 }
 
 .panel__head {
+  display: block;
   margin: 44px 0 30px;
+  padding: 0;
+  border-bottom: 0;
 }
 
 .panel__title {
   margin-top: 10px;
   font-family: var(--font-serif);
   font-size: 31px;
-  font-weight: 600;
+  font-weight: 800;
   line-height: 1.24;
   color: var(--ink);
 }
@@ -561,16 +579,17 @@ async function handleSubmit() {
   gap: 3px;
   padding: 9px 10px;
   border: 1px solid var(--hairline);
-  border-radius: 5px;
-  background: var(--surface);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.8);
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.18s ease, background-color 0.18s ease;
+  transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .demo__item:hover {
   border-color: var(--jade);
   background: var(--jade-soft);
+  box-shadow: 0 8px 18px -12px rgba(91, 91, 240, 0.5);
 }
 
 .demo__role {

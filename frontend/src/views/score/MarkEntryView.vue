@@ -1390,11 +1390,11 @@ onBeforeUnmount(() => {
 }
 
 :deep(.el-table__row.row--ungraded td.el-table__cell) {
-  background: rgba(169, 130, 63, 0.035);
+  background: rgba(221, 138, 18, 0.06);
 }
 
 :deep(.el-table__row.row--error td.el-table__cell) {
-  background: rgba(166, 58, 43, 0.045);
+  background: rgba(229, 72, 77, 0.06);
 }
 
 @media (max-width: 1180px) {
