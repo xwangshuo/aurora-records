@@ -1,0 +1,47 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "build-backend",
+      "type": "shell",
+      "command": "dotnet build",
+      "options": { "cwd": "${workspaceFolder}/backend" },
+      "problemMatcher": "$msCompile",
+      "group": { "kind": "build", "isDefault": true },
+      "presentation": { "reveal": "always", "panel": "shared" }
+    },
+    {
+      "label": "dev-frontend",
+      "type": "npm",
+      "script": "dev",
+      "path": "frontend",
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "vite",
+        "fileLocation": ["autoDetect", "${workspaceFolder}/frontend"],
+        "pattern": [{ "regexp": "^(.*)$", "file": 1, "message": 1 }],
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "VITE v",
+          "endsPattern": "ready in"
+        }
+      },
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    },
+    {
+      "label": "test-backend",
+      "type": "shell",
+      "command": "dotnet test StudentScore.slnx",
+      "options": { "cwd": "${workspaceFolder}/backend" },
+      "problemMatcher": "$msCompile",
+      "group": "test"
+    },
+    {
+      "label": "init-database",
+      "type": "shell",
+      "command": "sqlcmd -S '(localdb)\\MSSQLLocalDB' -E -C -f 65001 -b -i database/01_create_database.sql && sqlcmd -S '(localdb)\\MSSQLLocalDB' -E -C -f 65001 -b -i database/02_init_data.sql",
+      "options": { "cwd": "${workspaceFolder}/database/.." },
+      "problemMatcher": []
+    }
+  ]
+}

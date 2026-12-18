@@ -1,0 +1,1045 @@
+<script setup lang="ts">
+// 查看成绩单（学生）：学生身份区、统计指标、成绩明细（分数刻尺）、Word/Excel 导出与打印。
+import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { Document, Download, Printer } from '@element-plus/icons-vue'
+import { markApi, studentApi } from '@/api'
+import type {
+  NameValue,
+  Standing,
+  StudentProfile,
+  Transcript,
+  TranscriptItem,
+} from '@/types'
+
+const router = useRouter()
+
+const loading = ref(false)
+const loadError = ref(false)
+const data = ref<Transcript | null>(null)
+/** 学籍概览（专业排名/学分进度/挂科数/分数段），独立加载，失败不影响成绩单本身 */
+const profileLoading = ref(false)
+const profileError = ref(false)
+const profile = ref<StudentProfile | null>(null)
+/** 正在导出的格式（docx/xlsx），用于按钮 loading 状态 */
+const exporting = ref<'docx' | 'xlsx' | null>(null)
+
+const student = computed(() => data.value?.student ?? null)
+const academic = computed(() => profile.value?.academic ?? null)
+const standing = computed<Standing | null>(() => {
+  const value = academic.value?.standing
+  if (value === 'Excellent' || value === 'Good' || value === 'Attention' || value === 'HighRisk') {
+    return value
+  }
+  return null
+})
+const standingLabel = computed(() => academic.value?.standingLabel || '暂无评定')
+const standingClass = computed(() => {
+  if (standing.value === 'Excellent') return 'pill--standing-excellent'
+  if (standing.value === 'Good') return 'pill--standing-good'
+  if (standing.value === 'Attention') return 'pill--standing-attention'
+  if (standing.value === 'HighRisk') return 'pill--standing-danger'
+  return 'pill--neutral'
+})
+const majorRankText = computed(() => {
+  const rank = academic.value?.majorRank
+  if (rank === null || rank === undefined || rank <= 0) return '—'
+  return String(rank)
+})
+const hasMajorRank = computed(() => {
+  const rank = academic.value?.majorRank
+  return rank !== null && rank !== undefined && rank > 0
+})
+const majorSizeText = computed(() => {
+  const size = academic.value?.majorSize
+  if (size === null || size === undefined || size <= 0) return '—'
+  return String(size)
+})
+const academicCreditText = computed(() => formatCredit(academic.value?.earnedCredit ?? 0))
+const academicTotalCreditText = computed(() => formatCredit(academic.value?.totalCredit ?? 0))
+const creditPercent = computed(() => {
+  const total = academic.value?.totalCredit ?? 0
+  const earned = academic.value?.earnedCredit ?? 0
+  if (!Number.isFinite(total) || total <= 0) return 0
+  return Math.max(0, Math.min(100, Math.round((earned / total) * 1000) / 10))
+})
+const failedCount = computed(() => academic.value?.failedCount ?? 0)
+const gradedPlannedText = computed(() => {
+  const graded = academic.value?.gradedCount
+  const planned = academic.value?.plannedCount
+  if (graded === null || graded === undefined) return '—'
+  if (planned === null || planned === undefined || planned <= 0) return String(graded)
+  return `${graded} / ${planned}`
+})
+const profileBands = computed<NameValue[]>(() => profile.value?.bands ?? [])
+const profileBandsMax = computed(() => {
+  const graded = academic.value?.gradedCount ?? 0
+  const maxValue = profileBands.value.reduce((max, band) => Math.max(max, band.value), 0)
+  return Math.max(graded, maxValue, 1)
+})
+
+function bandWidth(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 0
+  return Math.max(2, Math.round((value / profileBandsMax.value) * 1000) / 10)
+}
+
+function bandClass(name: string): string {
+  if (name === '90-100') return 'profile-band__fill--top'
+  if (name === '80-89' || name === '70-79') return ''
+  if (name === '60-69') return 'profile-band__fill--warn'
+  return 'profile-band__fill--danger'
+}
+const transcriptItems = computed(() => data.value?.items ?? [])
+const gradedItems = computed(() =>
+  transcriptItems.value.filter((item) => item.mark !== null && item.mark !== undefined)
+)
+const hasGrades = computed(() => gradedItems.value.length > 0)
+const canExport = computed(() => data.value !== null && transcriptItems.value.length > 0)
+
+function formatDate(date = new Date()): string {
+  const pad = (value: number): string => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+const currentDate = formatDate()
+
+function formatCredit(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '—'
+  return String(Math.round(value * 100) / 100)
+}
+
+function formatGpa(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '—'
+  return value.toFixed(2)
+}
+
+const averageScoreText = computed(() => {
+  if (!data.value || !hasGrades.value) return '—'
+  const value = data.value.averageScore
+  return Number.isFinite(value) ? value.toFixed(1) : '—'
+})
+
+const averageGpaText = computed(() => {
+  if (!data.value || !hasGrades.value) return '—'
+  const value = data.value.averageGradePoint
+  return Number.isFinite(value) ? value.toFixed(2) : '—'
+})
+
+const earnedCreditText = computed(() => formatCredit(data.value?.earnedCredit ?? 0))
+const totalCreditText = computed(() => formatCredit(data.value?.totalCredit ?? 0))
+
+function clampScore(mark: number): number {
+  return Math.max(0, Math.min(100, mark))
+}
+
+function scoreFillClass(mark: number | null | undefined): string {
+  if (mark === null || mark === undefined) return 'score-bar__fill--muted'
+  if (mark < 60) return 'score-bar__fill--danger'
+  if (mark < 75) return 'score-bar__fill--warn'
+  return ''
+}
+
+function scoreTextClass(mark: number | null | undefined): string {
+  if (mark === null || mark === undefined) return ''
+  if (mark < 60) return 'score-text--danger'
+  if (mark < 75) return 'score-text--warn'
+  return ''
+}
+
+/** 成绩升序把未出分课程排在最后 */
+function sortByMark(a: TranscriptItem, b: TranscriptItem): number {
+  const left = a.mark ?? Number.POSITIVE_INFINITY
+  const right = b.mark ?? Number.POSITIVE_INFINITY
+  return left - right
+}
+
+/** 导出成绩单：后端用 OpenXML 生成 Word/Excel，这里触发浏览器下载 */
+async function handleExport(format: 'docx' | 'xlsx'): Promise<void> {
+  if (!data.value) return
+  const sno = data.value.student.sno
+  exporting.value = format
+  try {
+    const blob = await markApi.exportTranscript(format)
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `成绩单-${sno}.${format}`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    // 等待浏览器接管下载后再释放 Blob URL
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    ElMessage.success(`成绩单已导出为 ${format === 'docx' ? 'Word' : 'Excel'} 文件`)
+  } catch {
+    // http 拦截器已把 Blob 错误响应解析成后端 message 并提示
+  } finally {
+    exporting.value = null
+  }
+}
+
+function handlePrint(): void {
+  window.print()
+}
+
+async function loadTranscript(): Promise<void> {
+  loading.value = true
+  loadError.value = false
+  try {
+    data.value = await markApi.myTranscript()
+  } catch {
+    // http 拦截器已用 ElMessage 展示后端 message
+    loadError.value = true
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadProfile(): Promise<void> {
+  profileLoading.value = true
+  profileError.value = false
+  try {
+    profile.value = await studentApi.myProfile()
+  } catch {
+    // http 拦截器已用 ElMessage 展示后端 message；学籍概览失败不阻断成绩单
+    profileError.value = true
+  } finally {
+    profileLoading.value = false
+  }
+}
+
+onMounted(() => {
+  void Promise.all([loadTranscript(), loadProfile()])
+})
+</script>
+
+<template>
+  <div class="app-page">
+    <header class="page-head">
+      <div class="page-head__main">
+        <span class="eyebrow-line">学籍档案 · 学生成绩</span>
+        <h1 class="page-head__title">成绩单</h1>
+        <p class="page-head__desc">
+          汇总已出分课程的成绩、学分与绩点，可导出 Word / Excel 存档，或直接打印纸质成绩单。
+        </p>
+      </div>
+      <div class="page-head__actions">
+        <el-button
+          :icon="Download"
+          :loading="exporting === 'docx'"
+          :disabled="exporting !== null || !canExport"
+          @click="handleExport('docx')"
+        >
+          导出 Word
+        </el-button>
+        <el-button
+          :icon="Download"
+          :loading="exporting === 'xlsx'"
+          :disabled="exporting !== null || !canExport"
+          @click="handleExport('xlsx')"
+        >
+          导出 Excel
+        </el-button>
+        <el-button :icon="Printer" :disabled="!canExport" @click="handlePrint">
+          打印成绩单
+        </el-button>
+      </div>
+    </header>
+
+    <template v-if="data">
+      <section v-if="student" class="identity-band reveal">
+        <div class="identity-band__main">
+          <div class="identity-band__seal" aria-hidden="true">
+            {{ student.name.slice(0, 1) }}
+          </div>
+          <div class="identity-band__text">
+            <div class="identity-band__name">
+              {{ student.name }}
+              <span class="identity-band__sno num">学号 {{ student.sno }}</span>
+            </div>
+            <div class="identity-band__meta">
+              <span>{{ student.majorName || '专业未登记' }}</span>
+              <span v-if="student.gender">{{ student.gender }}</span>
+            </div>
+          </div>
+        </div>
+        <div class="identity-band__note">
+          <span class="eyebrow-line">学生成绩单</span>
+          <span class="text-soft">制表日期 {{ currentDate }}</span>
+        </div>
+      </section>
+
+      <section class="academic-band reveal reveal-1">
+        <div class="academic-band__head">
+          <span class="eyebrow-line">学籍概览 · 专业排名与学分进度</span>
+          <span class="text-soft academic-band__hint">排名按平均分测算，仅供参考</span>
+        </div>
+
+        <div v-if="profileLoading && !profile" class="academic-band__skeleton">
+          <el-skeleton :rows="2" animated />
+        </div>
+
+        <div v-else-if="profileError && !profile" class="academic-band__error">
+          <span class="text-soft">学籍概览暂时无法加载，成绩单数据不受影响。</span>
+          <el-button text type="primary" size="small" @click="loadProfile">重新加载</el-button>
+        </div>
+
+        <div v-else-if="academic" class="academic-grid">
+          <div class="academic-rank">
+            <div class="academic-rank__label">专业排名</div>
+            <div class="academic-rank__value">
+              <span v-if="hasMajorRank" class="academic-rank__hash">#</span>
+              <span class="academic-rank__rank num">{{ majorRankText }}</span>
+              <span class="academic-rank__total">/ 共 {{ majorSizeText }} 人</span>
+            </div>
+            <span class="pill" :class="standingClass">
+              <span class="pill__dot" />{{ standingLabel }}
+            </span>
+            <span class="academic-rank__note">学业状态由教务按已出分成绩评定</span>
+          </div>
+
+          <div class="academic-facts">
+            <div class="academic-fact">
+              <div class="academic-fact__head">
+                <span>已获学分</span>
+                <span class="num academic-fact__value">
+                  {{ academicCreditText }}<span class="academic-fact__unit">/ {{ academicTotalCreditText }}</span>
+                </span>
+              </div>
+              <div
+                class="credit-track"
+                role="img"
+                :aria-label="`学分完成度 ${creditPercent}%`"
+              >
+                <span class="credit-track__fill" :style="{ width: `${creditPercent}%` }" />
+              </div>
+              <span class="academic-fact__note">学分完成度 {{ creditPercent }}%</span>
+            </div>
+
+            <div class="academic-fact-row">
+              <div class="academic-fact academic-fact--plain">
+                <span class="academic-fact__label">不及格课程</span>
+                <span class="academic-fact__figure num">
+                  {{ failedCount }}<span class="academic-fact__unit">门</span>
+                </span>
+              </div>
+              <div class="academic-fact academic-fact--plain">
+                <span class="academic-fact__label">已出分 / 计划</span>
+                <span class="academic-fact__figure num">
+                  {{ gradedPlannedText }}<span class="academic-fact__unit">门</span>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="academic-bands">
+            <div class="academic-bands__head">
+              <span>分数段分布</span>
+              <span class="text-soft">已出分课程门数</span>
+            </div>
+            <div
+              v-for="band in profileBands"
+              :key="band.name"
+              class="profile-band"
+            >
+              <span class="profile-band__name">{{ band.name }}</span>
+              <div
+                class="profile-band__track"
+                role="img"
+                :aria-label="`${band.name}：${band.value} 门课程`"
+              >
+                <span
+                  class="profile-band__fill"
+                  :class="bandClass(band.name)"
+                  :style="{ width: `${bandWidth(band.value)}%` }"
+                />
+              </div>
+              <span class="profile-band__count num">{{ band.value }}</span>
+            </div>
+            <span v-if="profileBands.length === 0" class="academic-bands__empty text-soft">
+              暂无分数段分布数据
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <section class="metric-strip reveal reveal-1" style="--cols: 4">
+        <div class="metric">
+          <div class="metric__label">已修课程</div>
+          <div class="metric__value num">
+            {{ transcriptItems.length }}<span class="metric__unit">门</span>
+          </div>
+          <div class="metric__note">已出分 {{ gradedItems.length }} 门</div>
+        </div>
+        <div class="metric">
+          <div class="metric__label">已获学分</div>
+          <div class="metric__value num">
+            {{ earnedCreditText }}<span class="metric__unit">学分</span>
+          </div>
+          <div class="metric__note">总学分 {{ totalCreditText }}</div>
+        </div>
+        <div class="metric">
+          <div class="metric__label">平均分</div>
+          <div class="metric__value num">
+            {{ averageScoreText }}
+            <span v-if="hasGrades" class="metric__unit">分</span>
+          </div>
+          <div class="metric__note">
+            {{ hasGrades ? '按已出分课程平均' : '暂无已出分课程' }}
+          </div>
+        </div>
+        <div class="metric">
+          <div class="metric__label">平均绩点</div>
+          <div class="metric__value num">
+            {{ averageGpaText }}
+            <span v-if="hasGrades" class="metric__unit">绩点</span>
+          </div>
+          <div class="metric__note">5 分制 · 学分加权</div>
+        </div>
+      </section>
+
+      <section class="panel panel--flush reveal reveal-2">
+        <div class="panel__head">
+          <div class="panel__titles">
+            <h2 class="panel__title">成绩明细</h2>
+            <p class="panel__sub">
+              共 {{ transcriptItems.length }} 门 · 已出分 {{ gradedItems.length }} 门；点击「成绩」表头可按分数排序
+            </p>
+          </div>
+          <div class="panel__actions">
+            <span class="text-soft panel-hint">空值显示为 —</span>
+          </div>
+        </div>
+
+        <div v-if="transcriptItems.length === 0" class="panel__body">
+          <div class="empty-block">
+            <div class="empty-block__icon"><el-icon><Document /></el-icon></div>
+            <div class="empty-block__title">还没有成绩记录</div>
+            <p class="empty-block__desc">
+              选课并出分后，成绩、学分与绩点会在这里汇总。先完成选课，等待教师录入成绩。
+            </p>
+            <el-button type="primary" @click="router.push('/training/selection')">
+              去选课
+            </el-button>
+          </div>
+        </div>
+
+        <template v-else>
+          <el-table :data="transcriptItems" row-key="courseId" style="width: 100%">
+            <el-table-column type="index" label="序号" width="64" align="center" />
+            <el-table-column label="课程" min-width="250">
+              <template #default="{ row }">
+                <div class="course-cell">
+                  <span class="course-cell__name">{{ row.courseName }}</span>
+                  <span class="course-cell__code num">{{ row.courseId }}</span>
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column prop="hours" label="学时" width="90" align="center">
+              <template #default="{ row }">
+                <span class="num">{{ row.hours }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="credit" label="学分" width="90" align="center">
+              <template #default="{ row }">
+                <span class="num">{{ formatCredit(row.credit) }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column
+              prop="mark"
+              label="成绩"
+              min-width="230"
+              sortable
+              :sort-method="sortByMark"
+            >
+              <template #default="{ row }">
+                <div class="score-cell">
+                  <div class="score-cell__head">
+                    <span class="score-cell__value num" :class="scoreTextClass(row.mark)">
+                      {{ row.mark === null || row.mark === undefined ? '—' : row.mark }}
+                    </span>
+                    <span
+                      v-if="row.mark === null || row.mark === undefined"
+                      class="pill pill--neutral"
+                    >
+                      未出分
+                    </span>
+                    <span v-else-if="row.mark < 60" class="pill pill--danger">不及格</span>
+                  </div>
+                  <div
+                    v-if="row.mark !== null && row.mark !== undefined"
+                    class="score-bar"
+                    :aria-label="`成绩 ${row.mark} 分`"
+                  >
+                    <div
+                      class="score-bar__fill"
+                      :class="scoreFillClass(row.mark)"
+                      :style="{ width: `${clampScore(row.mark)}%` }"
+                    />
+                  </div>
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column label="绩点" width="100" align="center">
+              <template #default="{ row }">
+                <span class="num">{{ formatGpa(row.gradePoint) }}</span>
+              </template>
+            </el-table-column>
+          </el-table>
+
+          <div class="transcript-foot">
+            <span>已出分 {{ gradedItems.length }} 门 · 共 {{ transcriptItems.length }} 门课程</span>
+            <span class="text-soft">平均分按已出分课程算术平均；绩点按 5 分制、学分加权</span>
+          </div>
+        </template>
+      </section>
+    </template>
+
+    <section v-else-if="loading" class="panel reveal">
+      <div class="panel__body">
+        <el-skeleton :rows="5" animated />
+      </div>
+    </section>
+
+    <section v-else class="panel reveal">
+      <div class="panel__body">
+        <div class="empty-block">
+          <div class="empty-block__icon"><el-icon><Document /></el-icon></div>
+          <div class="empty-block__title">
+            {{ loadError ? '成绩单加载失败' : '暂无成绩单数据' }}
+          </div>
+          <p class="empty-block__desc">
+            {{ loadError ? '请检查网络后重试；若持续失败，请联系教务管理员。' : '完成选课并出分后，这里会生成你的成绩单。' }}
+          </p>
+          <el-button type="primary" @click="loadTranscript">重新加载</el-button>
+        </div>
+      </div>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.identity-band {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 16px 22px;
+  margin-bottom: 16px;
+  background: var(--paper-warm);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-l);
+}
+
+.identity-band__main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.identity-band__seal {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  border: 1px solid var(--jade);
+  border-radius: var(--radius-s);
+  background: rgba(31, 111, 92, 0.04);
+  color: var(--jade);
+  font-family: var(--font-serif);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.identity-band__name {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-family: var(--font-serif);
+  font-size: 22px;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.identity-band__sno {
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  letter-spacing: 0.02em;
+  color: var(--ink-3);
+}
+
+.identity-band__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+.identity-band__note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  flex-shrink: 0;
+  font-size: 11.5px;
+}
+
+.academic-band {
+  margin-bottom: 16px;
+  padding: 14px 20px 16px;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-l);
+}
+
+.academic-band__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.academic-band__hint {
+  font-size: 11px;
+}
+
+.academic-band__skeleton {
+  padding: 2px 0 4px;
+}
+
+.academic-band__error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0 2px;
+  font-size: 12px;
+}
+
+.academic-grid {
+  display: grid;
+  grid-template-columns: 214px minmax(0, 1fr) minmax(280px, 1.05fr);
+  align-items: start;
+  gap: 0;
+}
+
+.academic-rank {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+  padding-right: 20px;
+  border-right: 1px solid var(--hairline);
+}
+
+.academic-rank__label {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+}
+
+.academic-rank__value {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.academic-rank__rank {
+  font-family: var(--font-serif);
+  font-size: 38px;
+  line-height: 1;
+  color: var(--ink);
+}
+
+.academic-rank__hash {
+  display: inline-block;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  line-height: 1;
+  color: var(--brass);
+  transform: translateY(-10px);
+}
+
+.academic-rank__total {
+  font-size: 12px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.academic-rank__note {
+  margin-top: 4px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--ink-4);
+}
+
+.academic-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 0 20px;
+  border-right: 1px solid var(--hairline);
+}
+
+.academic-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.academic-fact--plain {
+  gap: 3px;
+}
+
+.academic-fact__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.academic-fact__value {
+  font-family: var(--font-serif);
+  font-size: 19px;
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+.academic-fact__unit {
+  margin-left: 3px;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.academic-fact__note {
+  font-size: 10.5px;
+  color: var(--ink-4);
+}
+
+.credit-track {
+  height: 6px;
+  overflow: hidden;
+  background: var(--paper-deep);
+  border-radius: 4px;
+}
+
+.credit-track__fill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--pine), var(--jade));
+  transition: width 0.6s var(--ease-out);
+}
+
+.academic-fact-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.academic-fact__label {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.academic-fact__figure {
+  font-family: var(--font-serif);
+  font-size: 21px;
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+.academic-bands {
+  min-width: 0;
+  padding-left: 20px;
+}
+
+.academic-bands__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 7px;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  color: var(--ink-4);
+}
+
+.profile-band {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr) 30px;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+}
+
+.profile-band__name {
+  font-size: 11px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.profile-band__track {
+  height: 5px;
+  overflow: hidden;
+  background: var(--paper-deep);
+  border-radius: 4px;
+}
+
+.profile-band__fill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--jade);
+  transition: width 0.5s var(--ease-out);
+}
+
+.profile-band__fill--top {
+  background: var(--pine-2);
+}
+
+.profile-band__fill--warn {
+  background: var(--brass);
+}
+
+.profile-band__fill--danger {
+  background: var(--seal);
+}
+
+.profile-band__count {
+  font-size: 11px;
+  color: var(--ink-3);
+  text-align: right;
+}
+
+.academic-bands__empty {
+  display: block;
+  padding: 6px 0;
+  font-size: 11px;
+}
+
+.pill--standing-excellent {
+  color: var(--jade-strong);
+  border-color: var(--jade);
+  background: var(--jade-soft);
+}
+
+.pill--standing-good {
+  color: var(--ok);
+  border-color: var(--ok);
+  background: var(--jade-soft);
+}
+
+.pill--standing-attention {
+  color: var(--warn);
+  border-color: var(--warn);
+  background: var(--brass-soft);
+}
+
+.pill--standing-danger {
+  color: var(--seal);
+  border-color: var(--seal);
+  background: var(--seal-soft);
+}
+
+.metric-strip {
+  margin-bottom: 16px;
+}
+
+.course-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.course-cell__name {
+  color: var(--ink);
+  line-height: 1.4;
+}
+
+.course-cell__code {
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  color: var(--ink-4);
+}
+
+.score-cell {
+  max-width: 210px;
+}
+
+.score-cell__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.score-cell__value {
+  font-family: var(--font-serif);
+  font-size: 19px;
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+.score-text--danger {
+  color: var(--danger);
+}
+
+.score-text--warn {
+  color: var(--warn);
+}
+
+.score-cell .score-bar {
+  margin-top: 6px;
+}
+
+.panel-hint {
+  font-size: 11.5px;
+}
+
+.transcript-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--hairline);
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+@media (max-width: 1180px) {
+  .academic-grid {
+    grid-template-columns: 190px minmax(0, 1fr);
+    row-gap: 14px;
+  }
+
+  .academic-facts {
+    padding-right: 0;
+    border-right: 0;
+  }
+
+  .academic-bands {
+    grid-column: 1 / -1;
+    padding: 14px 0 0;
+    border-top: 1px solid var(--hairline);
+  }
+}
+
+@media (max-width: 760px) {
+  .identity-band {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .identity-band__note {
+    align-items: flex-start;
+  }
+
+  .academic-band {
+    padding: 14px 14px 16px;
+  }
+
+  .academic-band__head {
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .academic-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .academic-rank {
+    padding: 0 0 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .academic-facts {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .academic-bands {
+    padding-top: 12px;
+    border-top: 0;
+  }
+
+  .page-head__actions {
+    flex-wrap: wrap;
+  }
+
+  .transcript-foot {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+}
+
+@media print {
+  :global(body) {
+    background: #fff;
+  }
+
+  :global(.shell__aside),
+  :global(.topbar),
+  :global(.shell__scrim) {
+    display: none !important;
+  }
+
+  :global(.shell__main) {
+    margin-left: 0 !important;
+    overflow: visible !important;
+  }
+
+  :global(.shell__content) {
+    padding: 0 !important;
+  }
+
+  .app-page {
+    max-width: none;
+    padding: 0;
+  }
+
+  .page-head__actions {
+    display: none !important;
+  }
+
+  .panel,
+  .identity-band,
+  .academic-band,
+  .metric-strip {
+    box-shadow: none;
+  }
+
+  .identity-band,
+  .academic-band {
+    background: #fff;
+    break-inside: avoid;
+  }
+
+  .score-bar__fill,
+  .credit-track__fill,
+  .profile-band__fill {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  :deep(.el-table__row) {
+    break-inside: avoid;
+  }
+}
+</style>

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <rect width="48" height="48" rx="9" fill="#132a22" />
+  <rect x="4.5" y="4.5" width="39" height="39" rx="6.5" fill="none" stroke="#a9823f" stroke-opacity="0.55" />
+  <text
+    x="24"
+    y="33"
+    text-anchor="middle"
+    font-family="Georgia, 'Songti SC', 'SimSun', serif"
+    font-size="26"
+    font-weight="600"
+    fill="#f7f3e9"
+  >学</text>
+</svg>

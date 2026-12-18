@@ -1,0 +1,39 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "后端 API（.NET）",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build-backend",
+      "program": "${workspaceFolder}/backend/src/StudentScore.Api/bin/Debug/net10.0/StudentScore.Api.dll",
+      "cwd": "${workspaceFolder}/backend/src/StudentScore.Api",
+      "console": "integratedTerminal",
+      "stopAtEntry": false,
+      "env": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "ASPNETCORE_URLS": "http://localhost:5000"
+      },
+      "serverReadyAction": {
+        "action": "openExternally",
+        "pattern": "\\bNow listening on:\\s+(https?://\\S+)"
+      }
+    },
+    {
+      "name": "前端 Vite（Chrome）",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://localhost:4000",
+      "webRoot": "${workspaceFolder}/frontend/src",
+      "preLaunchTask": "dev-frontend"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "一键启动：后端 + 前端",
+      "configurations": ["后端 API（.NET）", "前端 Vite（Chrome）"],
+      "stopAll": true,
+      "presentation": { "group": "1-运行", "order": 1 }
+    }
+  ]
+}

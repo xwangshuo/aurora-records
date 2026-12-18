@@ -1,0 +1,834 @@
+<script setup lang="ts">
+// 课程管理：课程库查询、学分与学时统计、新增、编辑、删除
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+import { Calendar, Notebook, Plus, Refresh, Search } from '@element-plus/icons-vue'
+import { courseApi, scheduleApi } from '@/api'
+import type { Course, ScheduleSlotInput } from '@/types'
+
+const loading = ref(false)
+const firstLoading = ref(true)
+const list = ref<Course[]>([])
+const total = ref(0)
+
+/** 课程库全量数据，用于学分/学时指标与学分条 */
+const allCourses = ref<Course[]>([])
+const statsReady = ref(false)
+
+const query = reactive({
+  page: 1,
+  pageSize: 10,
+  keyword: '',
+})
+
+const dialogVisible = ref(false)
+const dialogMode = ref<'create' | 'edit'>('create')
+const formRef = ref<FormInstance>()
+const submitting = ref(false)
+
+/** 排课弹窗：整门课程按时间段列表整体覆盖保存 */
+const scheduleVisible = ref(false)
+const scheduleLoading = ref(false)
+const scheduleSaving = ref(false)
+const scheduleCourse = ref<Course | null>(null)
+const scheduleSlots = ref<ScheduleSlotInput[]>([])
+
+const weekdayOptions = [
+  { value: 1, label: '周一' },
+  { value: 2, label: '周二' },
+  { value: 3, label: '周三' },
+  { value: 4, label: '周四' },
+  { value: 5, label: '周五' },
+  { value: 6, label: '周六' },
+  { value: 7, label: '周日' },
+]
+
+const form = reactive({
+  courseId: '',
+  courseName: '',
+  hours: 32 as number,
+  credit: 2 as number,
+})
+
+const rules: FormRules = {
+  courseId: [
+    { required: true, whitespace: true, message: '请填写课程编号', trigger: 'blur' },
+    {
+      pattern: /^[A-Za-z0-9-]{2,20}$/,
+      message: '课程编号为 2–20 位字母、数字或短横线',
+      trigger: 'blur',
+    },
+  ],
+  courseName: [
+    { required: true, whitespace: true, message: '请填写课程名称', trigger: 'blur' },
+    { max: 50, message: '课程名称最多 50 个字符', trigger: 'blur' },
+  ],
+  hours: [
+    {
+      validator: (_rule, value: number, callback) => {
+        if (typeof value !== 'number' || Number.isNaN(value)) {
+          callback(new Error('请填写学时'))
+          return
+        }
+        if (!Number.isInteger(value) || value < 1 || value > 300) {
+          callback(new Error('学时为 1–300 的整数'))
+          return
+        }
+        callback()
+      },
+      trigger: 'change',
+    },
+  ],
+  credit: [
+    {
+      validator: (_rule, value: number, callback) => {
+        if (typeof value !== 'number' || Number.isNaN(value)) {
+          callback(new Error('请填写学分'))
+          return
+        }
+        if (value < 0.5 || value > 20) {
+          callback(new Error('学分为 0.5–20，可保留一位小数'))
+          return
+        }
+        callback()
+      },
+      trigger: 'change',
+    },
+  ],
+}
+
+const totalCredit = computed(() =>
+  allCourses.value.reduce((sum, item) => sum + Number(item.credit || 0), 0),
+)
+
+const totalHours = computed(() =>
+  allCourses.value.reduce((sum, item) => sum + Number(item.hours || 0), 0),
+)
+
+const maxCredit = computed(() =>
+  allCourses.value.reduce((max, item) => Math.max(max, Number(item.credit || 0)), 0),
+)
+
+const hasFilter = computed(() => Boolean(query.keyword))
+
+const rangeText = computed(() => {
+  if (total.value === 0) return '0'
+  const start = (query.page - 1) * query.pageSize + 1
+  const end = Math.min(query.page * query.pageSize, total.value)
+  return `${start}–${end}`
+})
+
+/** 学分展示：整数不带小数点，允许一位小数 */
+function formatCredit(value?: number | null): string {
+  if (value === null || value === undefined) return '—'
+  const num = Number(value)
+  return Number.isFinite(num) ? String(Number(num.toFixed(1))) : '—'
+}
+
+function formatHours(value?: number | null): string {
+  if (value === null || value === undefined) return '—'
+  const num = Number(value)
+  return Number.isFinite(num) ? String(num) : '—'
+}
+
+/** 学分条按课程库最高学分归一化，只表达相对学分高低 */
+function creditBarWidth(value?: number | null): string {
+  const num = Number(value || 0)
+  if (!Number.isFinite(num) || maxCredit.value <= 0) return '0%'
+  return `${Math.min(100, Math.max(0, (num / maxCredit.value) * 100))}%`
+}
+
+async function loadData(): Promise<void> {
+  loading.value = true
+  try {
+    const res = await courseApi.list({
+      page: query.page,
+      pageSize: query.pageSize,
+      keyword: query.keyword.trim() || undefined,
+    })
+    list.value = res.items
+    total.value = res.total
+  } catch {
+    // 请求层已提示，保留上一次数据
+  } finally {
+    loading.value = false
+    firstLoading.value = false
+  }
+}
+
+async function loadStats(): Promise<void> {
+  try {
+    allCourses.value = await courseApi.all()
+    statsReady.value = true
+  } catch {
+    allCourses.value = []
+    statsReady.value = false
+  }
+}
+
+async function refreshAll(): Promise<void> {
+  await Promise.all([loadData(), loadStats()])
+}
+
+function handleSearch(): void {
+  query.page = 1
+  loadData()
+}
+
+function handleReset(): void {
+  query.keyword = ''
+  query.page = 1
+  loadData()
+}
+
+function openCreate(): void {
+  dialogMode.value = 'create'
+  form.courseId = ''
+  form.courseName = ''
+  form.hours = 32
+  form.credit = 2
+  dialogVisible.value = true
+  nextTick(() => formRef.value?.clearValidate())
+}
+
+function openEdit(row: Course): void {
+  dialogMode.value = 'edit'
+  form.courseId = row.courseId
+  form.courseName = row.courseName
+  form.hours = Number(row.hours)
+  form.credit = Number(row.credit)
+  dialogVisible.value = true
+  nextTick(() => formRef.value?.clearValidate())
+}
+
+async function handleSubmit(): Promise<void> {
+  if (!formRef.value) return
+  const valid = await formRef.value.validate().catch(() => false)
+  if (!valid) return
+
+  submitting.value = true
+  try {
+    const payload = {
+      courseName: form.courseName.trim(),
+      hours: Number(form.hours),
+      credit: Number(form.credit),
+    }
+    if (dialogMode.value === 'create') {
+      await courseApi.create({
+        courseId: form.courseId.trim(),
+        ...payload,
+      })
+      ElMessage.success('课程已创建')
+    } else {
+      await courseApi.update(form.courseId, payload)
+      ElMessage.success('课程信息已更新')
+    }
+    dialogVisible.value = false
+    await refreshAll()
+  } catch {
+    // 请求层已提示，弹窗保持打开
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function handleDelete(row: Course): Promise<void> {
+  const confirmed = await ElMessageBox.confirm(
+    `删除课程「${row.courseName}（${row.courseId}）」后，培养计划中的排课与已产生的选课、成绩记录可能一并失效，且不可恢复。`,
+    '删除课程',
+    {
+      type: 'warning',
+      confirmButtonText: '确认删除',
+      cancelButtonText: '取消',
+      distinguishCancelAndClose: true,
+    },
+  ).catch(() => false)
+  if (!confirmed) return
+
+  try {
+    await courseApi.remove(row.courseId)
+    ElMessage.success('课程已删除')
+    if (list.value.length === 1 && query.page > 1) query.page -= 1
+    await refreshAll()
+  } catch {
+    // 请求层已提示；若课程已被培养计划引用，后端会拒绝
+  }
+}
+
+async function openSchedule(row: Course): Promise<void> {
+  scheduleCourse.value = row
+  scheduleSlots.value = []
+  scheduleVisible.value = true
+  scheduleLoading.value = true
+  try {
+    const data = await scheduleApi.course(row.courseId)
+    scheduleSlots.value = data.slots.map((slot) => ({
+      weekday: slot.weekday,
+      startSection: slot.startSection,
+      endSection: slot.endSection,
+      classroom: slot.classroom,
+      weekRange: slot.weekRange,
+    }))
+  } catch {
+    scheduleVisible.value = false
+  } finally {
+    scheduleLoading.value = false
+  }
+}
+
+function addScheduleSlot(): void {
+  if (scheduleSlots.value.length >= 12) {
+    ElMessage.warning('一门课程最多安排 12 个时间段')
+    return
+  }
+  scheduleSlots.value.push({
+    weekday: 1,
+    startSection: 1,
+    endSection: 2,
+    classroom: '',
+    weekRange: '1-16周',
+  })
+}
+
+function removeScheduleSlot(index: number): void {
+  scheduleSlots.value.splice(index, 1)
+}
+
+async function handleSaveSchedule(): Promise<void> {
+  const course = scheduleCourse.value
+  if (!course) return
+
+  for (const [index, slot] of scheduleSlots.value.entries()) {
+    if (slot.endSection < slot.startSection) {
+      ElMessage.warning(`第 ${index + 1} 行结束节次不能早于开始节次`)
+      return
+    }
+    if (!slot.classroom.trim()) {
+      ElMessage.warning(`第 ${index + 1} 行请填写上课教室`)
+      return
+    }
+    if (!slot.weekRange.trim()) {
+      ElMessage.warning(`第 ${index + 1} 行请填写上课周次`)
+      return
+    }
+  }
+
+  scheduleSaving.value = true
+  try {
+    const slots = [...scheduleSlots.value]
+      .map((slot) => ({
+        weekday: Number(slot.weekday),
+        startSection: Number(slot.startSection),
+        endSection: Number(slot.endSection),
+        classroom: slot.classroom.trim(),
+        weekRange: slot.weekRange.trim(),
+      }))
+      .sort((a, b) => a.weekday - b.weekday || a.startSection - b.startSection)
+
+    await scheduleApi.saveCourse(course.courseId, slots)
+    ElMessage.success(slots.length ? '排课已保存' : '已清空该课程排课')
+    scheduleVisible.value = false
+  } finally {
+    scheduleSaving.value = false
+  }
+}
+
+onMounted(() => {
+  loadData()
+  loadStats()
+})
+</script>
+
+<template>
+  <div class="app-page">
+    <header class="page-head">
+      <div class="page-head__main">
+        <span class="eyebrow-line">学籍档案 · 课程管理</span>
+        <h1 class="page-head__title">课程管理</h1>
+        <p class="page-head__desc">
+          维护课程编号、名称、学时与学分，并为每门课程安排每周上课时间段；课程表页会按排课自动生成周课表。
+        </p>
+      </div>
+      <div class="page-head__actions">
+        <el-button type="primary" :icon="Plus" @click="openCreate">新建课程</el-button>
+      </div>
+    </header>
+
+    <section class="metric-strip reveal" style="--cols: 4">
+      <div class="metric">
+        <div class="metric__label">课程总数</div>
+        <div class="metric__value num">
+          {{ statsReady ? allCourses.length : '—'
+          }}<span v-if="statsReady" class="metric__unit">门</span>
+        </div>
+        <div class="metric__note">课程库全量，供培养计划选用</div>
+      </div>
+      <div class="metric">
+        <div class="metric__label">总学分</div>
+        <div class="metric__value num">
+          {{ statsReady ? formatCredit(totalCredit) : '—'
+          }}<span v-if="statsReady" class="metric__unit">分</span>
+        </div>
+        <div class="metric__note">全部课程学分之和</div>
+      </div>
+      <div class="metric">
+        <div class="metric__label">总学时</div>
+        <div class="metric__value num">
+          {{ statsReady ? totalHours : '—'
+          }}<span v-if="statsReady" class="metric__unit">学时</span>
+        </div>
+        <div class="metric__note">全部课程计划学时之和</div>
+      </div>
+      <div class="metric">
+        <div class="metric__label">最高学分</div>
+        <div class="metric__value num">
+          {{ statsReady ? formatCredit(maxCredit) : '—'
+          }}<span v-if="statsReady" class="metric__unit">分 / 门</span>
+        </div>
+        <div class="metric__note">单门课程的最高学分数</div>
+      </div>
+    </section>
+
+    <div class="filter-bar reveal reveal-1">
+      <el-input
+        v-model="query.keyword"
+        placeholder="搜索课程编号或名称"
+        clearable
+        :prefix-icon="Search"
+        @keyup.enter="handleSearch"
+        @clear="handleSearch"
+      />
+      <el-button type="primary" :icon="Search" @click="handleSearch">查询</el-button>
+      <el-button :icon="Refresh" @click="handleReset">重置</el-button>
+      <span class="filter-spacer" />
+      <span class="text-soft num filter-count">共 {{ total }} 条</span>
+    </div>
+
+    <section class="panel panel--flush reveal reveal-2">
+      <div class="panel__head">
+        <div class="panel__titles">
+          <h2 class="panel__title">课程目录</h2>
+          <p class="panel__sub">按课程编号升序 · 学分条按课程库最高学分归一化</p>
+        </div>
+        <div class="panel__actions">
+          <span class="text-soft panel-note">学时与学分用于培养计划核算</span>
+        </div>
+      </div>
+
+      <div v-if="firstLoading" class="skeleton-wrap">
+        <el-skeleton :rows="4" animated />
+      </div>
+
+      <div v-else-if="list.length === 0" class="empty-block">
+        <span class="empty-block__icon">
+          <el-icon><Notebook /></el-icon>
+        </span>
+        <p class="empty-block__title">
+          {{ hasFilter ? '没有匹配的课程' : '课程库还是空的' }}
+        </p>
+        <p class="empty-block__desc">
+          {{
+            hasFilter
+              ? '换个课程编号或名称再试，或清空当前搜索条件。'
+              : '新建第一门课程后，这里会记录学时、学分与排课情况。'
+          }}
+        </p>
+        <el-button v-if="hasFilter" link type="primary" @click="handleReset">
+          清空搜索条件
+        </el-button>
+        <el-button v-else link type="primary" :icon="Plus" @click="openCreate">
+          新建课程
+        </el-button>
+      </div>
+
+      <template v-else>
+        <el-table v-loading="loading" :data="list" row-key="courseId" style="width: 100%">
+          <el-table-column label="课程编号" width="150">
+            <template #default="{ row }">
+              <span class="num cell-code">{{ row.courseId }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="课程名称" min-width="260">
+            <template #default="{ row }">
+              <span class="cell-name">{{ row.courseName }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="学时" width="100" align="right" header-align="right">
+            <template #default="{ row }">
+              <span class="num cell-hours">{{ formatHours(row.hours) }}</span>
+              <span class="cell-unit">学时</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="学分" width="170">
+            <template #default="{ row }">
+              <div class="credit-cell">
+                <div class="credit-cell__top">
+                  <span class="num credit-cell__value">{{ formatCredit(row.credit) }}</span>
+                  <span class="credit-cell__unit">分</span>
+                </div>
+                <span class="score-bar">
+                  <span
+                    class="score-bar__fill"
+                    :style="{ width: creditBarWidth(row.credit) }"
+                  />
+                </span>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="210" align="right" header-align="right" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" :icon="Calendar" @click="openSchedule(row)">排课</el-button>
+              <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+              <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+
+        <div class="pagination-bar">
+          <span class="text-soft num pagination-hint">
+            显示第 {{ rangeText }} 条，共 {{ total }} 条
+          </span>
+          <el-pagination
+            v-model:current-page="query.page"
+            v-model:page-size="query.pageSize"
+            background
+            :total="total"
+            :page-sizes="[10, 20, 50]"
+            :pager-count="5"
+            layout="prev, pager, next, sizes"
+            @current-change="loadData"
+            @size-change="handleSearch"
+          />
+        </div>
+      </template>
+    </section>
+
+    <el-dialog
+      v-model="dialogVisible"
+      :title="dialogMode === 'create' ? '新建课程' : '编辑课程'"
+      width="480px"
+      destroy-on-close
+      :close-on-click-modal="false"
+    >
+      <p class="dialog-lead">
+        {{
+          dialogMode === 'create'
+            ? '课程编号用于培养计划与成绩归属，创建后不可修改；学时与学分请按教学大纲填写。'
+            : '课程编号与历史排课、成绩绑定，本次仅可修改名称、学时与学分。'
+        }}
+      </p>
+      <el-form
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        label-position="top"
+        @submit.prevent="handleSubmit"
+      >
+        <el-form-item label="课程编号" prop="courseId">
+          <el-input
+            v-model="form.courseId"
+            class="num"
+            :disabled="dialogMode === 'edit'"
+            placeholder="如 CS101"
+            maxlength="20"
+          />
+          <span class="form-hint">与培养计划、选课记录关联，创建后不可修改。</span>
+        </el-form-item>
+        <el-form-item label="课程名称" prop="courseName">
+          <el-input
+            v-model="form.courseName"
+            placeholder="如 数据结构"
+            maxlength="50"
+          />
+        </el-form-item>
+        <el-row :gutter="14">
+          <el-col :span="12">
+            <el-form-item label="学时" prop="hours">
+              <el-input-number
+                v-model="form.hours"
+                :min="1"
+                :max="300"
+                :step="1"
+                step-strictly
+                controls-position="right"
+                style="width: 100%"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="学分" prop="credit">
+              <el-input-number
+                v-model="form.credit"
+                :min="0.5"
+                :max="20"
+                :step="0.5"
+                :precision="1"
+                controls-position="right"
+                style="width: 100%"
+              />
+            </el-form-item>
+          </el-col>
+        </el-row>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="submitting" @click="handleSubmit">
+          {{ dialogMode === 'create' ? '创建课程' : '保存修改' }}
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="scheduleVisible"
+      width="min(840px, 94vw)"
+      top="7vh"
+      destroy-on-close
+      :close-on-click-modal="false"
+    >
+      <template #header>
+        <div class="schedule-head">
+          <span class="schedule-head__title">
+            排课 · {{ scheduleCourse?.courseName || '课程' }}
+          </span>
+          <span class="schedule-head__sub num">
+            {{ scheduleCourse?.courseId }} · {{ scheduleSlots.length }} 个时间段
+          </span>
+        </div>
+      </template>
+
+      <div v-loading="scheduleLoading" class="schedule-body">
+        <p class="dialog-lead">
+          每行是一个上课时间段；保存后按当前列表整体覆盖该课程排课，课程表页会同步更新。
+        </p>
+
+        <div class="slot-grid slot-grid--head">
+          <span>星期</span>
+          <span>开始节</span>
+          <span>结束节</span>
+          <span>上课教室</span>
+          <span>周次</span>
+          <span />
+        </div>
+
+        <div v-for="(slot, index) in scheduleSlots" :key="index" class="slot-grid">
+          <el-select v-model="slot.weekday" size="small">
+            <el-option
+              v-for="day in weekdayOptions"
+              :key="day.value"
+              :label="day.label"
+              :value="day.value"
+            />
+          </el-select>
+          <el-input-number
+            v-model="slot.startSection"
+            :min="1"
+            :max="12"
+            :step="1"
+            step-strictly
+            size="small"
+            controls-position="right"
+          />
+          <el-input-number
+            v-model="slot.endSection"
+            :min="1"
+            :max="12"
+            :step="1"
+            step-strictly
+            size="small"
+            controls-position="right"
+          />
+          <el-input
+            v-model="slot.classroom"
+            size="small"
+            maxlength="20"
+            placeholder="如 教A-201"
+          />
+          <el-input
+            v-model="slot.weekRange"
+            size="small"
+            maxlength="20"
+            placeholder="如 1-16周"
+          />
+          <el-button
+            link
+            type="danger"
+            class="slot-remove"
+            title="删除该时间段"
+            @click="removeScheduleSlot(index)"
+          >
+            删
+          </el-button>
+        </div>
+
+        <div v-if="!scheduleSlots.length" class="slot-empty">
+          还没有排课时间段，点击下方「添加时间段」开始安排。
+        </div>
+
+        <div class="slot-toolbar">
+          <el-button :icon="Plus" @click="addScheduleSlot">添加时间段</el-button>
+          <el-button
+            link
+            type="danger"
+            :disabled="!scheduleSlots.length"
+            @click="scheduleSlots = []"
+          >
+            清空全部
+          </el-button>
+        </div>
+      </div>
+
+      <template #footer>
+        <el-button @click="scheduleVisible = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="scheduleSaving"
+          :disabled="scheduleLoading"
+          @click="handleSaveSchedule"
+        >
+          保存排课
+        </el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<style scoped>
+.filter-count {
+  font-size: 12px;
+}
+
+.panel-note {
+  font-size: 12px;
+}
+
+.pagination-hint {
+  margin-right: auto;
+  font-size: 12px;
+}
+
+.skeleton-wrap {
+  padding: 22px;
+}
+
+.cell-code {
+  letter-spacing: 0.05em;
+  color: var(--ink-2);
+}
+
+.cell-name {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.cell-hours {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.cell-unit {
+  margin-left: 3px;
+  font-size: 11.5px;
+  color: var(--ink-4);
+}
+
+.credit-cell {
+  min-width: 120px;
+}
+
+.credit-cell__top {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin-bottom: 5px;
+}
+
+.credit-cell__value {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.credit-cell__unit {
+  font-size: 11.5px;
+  color: var(--ink-4);
+}
+
+.dialog-lead {
+  margin-bottom: 14px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--ink-3);
+}
+
+.schedule-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.schedule-head__title {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.schedule-head__sub {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.schedule-body {
+  min-height: 160px;
+}
+
+.slot-grid {
+  display: grid;
+  grid-template-columns: 92px 86px 86px minmax(120px, 1fr) minmax(110px, 1fr) 34px;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--hairline);
+}
+
+.slot-grid--head {
+  padding-bottom: 4px;
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  color: var(--ink-3);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.slot-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.slot-empty {
+  padding: 26px 12px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+  text-align: center;
+  background: var(--paper);
+  border-radius: 10px;
+}
+
+.slot-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.form-hint {
+  display: block;
+  margin-top: 6px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--ink-4);
+}
+</style>

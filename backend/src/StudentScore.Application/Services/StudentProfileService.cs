@@ -1,0 +1,102 @@
+using StudentScore.Application.Abstractions;
+using StudentScore.Application.Common;
+using StudentScore.Application.Dtos.Students;
+using StudentScore.Domain.Common;
+using StudentScore.Domain.ReadModels;
+using StudentScore.Domain.Repositories;
+
+namespace StudentScore.Application.Services;
+
+/// <summary>
+/// 学生学业画像服务：复用成绩单的 GPA 口径，补充专业排名、分数段分布与培养计划标记。
+/// </summary>
+public sealed class StudentProfileService(
+    ICurrentUser currentUser,
+    IStudentRepository students,
+    IMarkRepository marks)
+{
+    /// <summary>学生查看本人学业画像。</summary>
+    public async Task<StudentProfileDto> GetMyProfileAsync()
+    {
+        var sno = currentUser.Sno;
+        if (string.IsNullOrWhiteSpace(sno))
+        {
+            throw new BusinessException("仅学生账号可以查看本人学业画像。", 403);
+        }
+
+        return await BuildAsync(sno);
+    }
+
+    /// <summary>管理员查看指定学号学生的学业画像。</summary>
+    public Task<StudentProfileDto> GetProfileAsync(string sno) => BuildAsync(sno);
+
+    private async Task<StudentProfileDto> BuildAsync(string sno)
+    {
+        var detail = await students.GetDetailAsync(sno)
+            ?? throw new BusinessException("学生不存在。", 404);
+
+        // 顺序查询：SqlSugar 的同一个连接不保证并发安全。
+        var rows = await marks.GetByStudentAsync(sno);
+        var academics = await marks.GetStudentAcademicsAsync();
+
+        // 平均分、加权绩点、总学分/已获学分与成绩单保持同一口径。
+        var gpa = GpaCalculator.Calculate(
+            rows.Select(row => new CourseScore(row.Mark, row.Credit ?? 0m)));
+
+        var failedCount = rows.Count(row => row.Mark.HasValue && !GradeRules.IsPassed(row.Mark.Value));
+        var gradedCount = rows.Count(row => row.Mark.HasValue);
+        var level = AcademicStanding.Evaluate(gpa.AverageScore, failedCount, gradedCount);
+
+        // 排名基于同专业全部学生：仅统计已出分学生，均分高者名次靠前，并列共享名次。
+        var majorMembers = academics
+            .Where(row => string.Equals(row.MajorID, detail.MajorID, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var gradedMembers = majorMembers.Where(row => row.GradedCount > 0).ToList();
+        var majorRank = gradedCount == 0
+            ? 0
+            : gradedMembers.Count(other => other.AverageScore > gpa.AverageScore) + 1;
+
+        return new StudentProfileDto
+        {
+            Student = new StudentProfileStudentDto
+            {
+                Sno = detail.Sno,
+                Name = detail.Name,
+                Gender = detail.Gender,
+                Birthday = detail.Birthday,
+                MajorID = detail.MajorID,
+                MajorName = detail.MajorName,
+                HasAccount = detail.HasAccount,
+            },
+            Academic = new StudentProfileAcademicDto
+            {
+                GradedCount = gradedCount,
+                PlannedCount = rows.Count,
+                FailedCount = failedCount,
+                AverageScore = gpa.AverageScore,
+                AverageGradePoint = gpa.AverageGradePoint,
+                TotalCredit = gpa.TotalCredit,
+                EarnedCredit = gpa.EarnedCredit,
+                MajorRank = majorRank,
+                MajorSize = majorMembers.Count,
+                Standing = level.ToString(),
+                StandingLabel = AcademicStanding.ToLabel(level),
+            },
+            Bands = ScoreBands.Build(rows.Where(row => row.Mark.HasValue).Select(row => row.Mark!.Value)),
+            Courses = rows.Select(MapCourse).ToList(),
+        };
+    }
+
+    private static ProfileCourseDto MapCourse(StudentCourseRow row) => new()
+    {
+        CourseID = row.CourseID,
+        CourseName = row.CourseName,
+        Hours = row.Hours,
+        Credit = row.Credit,
+        Mark = row.Mark,
+        GradePoint = row.Mark.HasValue ? GradeRules.ToGradePoint(row.Mark.Value) : null,
+        InPlan = row.InPlan,
+        HasMark = row.HasMark,
+        Passed = row.Mark.HasValue && GradeRules.IsPassed(row.Mark.Value),
+    };
+}
