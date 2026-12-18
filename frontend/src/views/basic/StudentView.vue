@@ -4,6 +4,7 @@ import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { Medal, Plus, Refresh, School, Search, Tickets, UserFilled } from '@element-plus/icons-vue'
 import { dashboardApi, majorApi, studentApi } from '@/api'
+import { useCountUp } from '@/composables/useCountUp'
 import type {
   DashboardOverview,
   Major,
@@ -20,6 +21,24 @@ const majorOptions = ref<Major[]>([])
 const majorsReady = ref(false)
 const overview = ref<DashboardOverview | null>(null)
 const statsReady = ref(false)
+
+/* 极光动效 · KPI 数字滚动计数（单位保留在相邻 span） */
+const studentCountText = useCountUp(
+  () => (statsReady.value && overview.value ? overview.value.studentCount : null),
+  { decimals: 0, delay: 120, duration: 1100 },
+)
+const majorCountText = useCountUp(
+  () => (majorsReady.value ? majorOptions.value.length : null),
+  { decimals: 0, delay: 180, duration: 1100 },
+)
+const selectionCountText = useCountUp(
+  () => (statsReady.value && overview.value ? overview.value.selectionCount : null),
+  { decimals: 0, delay: 240, duration: 1100 },
+)
+const gradedCountText = useCountUp(
+  () => (statsReady.value && overview.value ? overview.value.gradedCount : null),
+  { decimals: 0, delay: 300, duration: 1100 },
+)
 
 const query = reactive({
   page: 1,
@@ -540,7 +559,7 @@ onMounted(() => {
 
 <template>
   <div class="app-page">
-    <header class="page-head">
+    <header class="page-head rise-in" style="--rise-delay: 40ms">
       <div class="page-head__main">
         <span class="eyebrow-line">学籍档案 · 学生</span>
         <h1 class="page-head__title">学生名册</h1>
@@ -553,46 +572,46 @@ onMounted(() => {
       </div>
     </header>
 
-    <section class="metric-strip reveal" style="--cols: 4">
-      <div class="metric metric--rich">
+    <section class="metric-strip rise-in stagger" style="--cols: 4">
+      <div class="metric metric--rich hover-lift">
         <span class="metric__icon is-cyan"><el-icon><UserFilled /></el-icon></span>
         <div class="metric__body">
           <div class="metric__top"><span class="metric__label">在册学生</span></div>
           <div class="metric__value num">
-            {{ statsReady && overview ? overview.studentCount : '—'
+            {{ studentCountText
             }}<span v-if="statsReady && overview" class="metric__unit">人</span>
           </div>
           <div class="metric__note">学生基础库全量人数</div>
         </div>
       </div>
-      <div class="metric metric--rich">
+      <div class="metric metric--rich hover-lift">
         <span class="metric__icon is-violet"><el-icon><School /></el-icon></span>
         <div class="metric__body">
           <div class="metric__top"><span class="metric__label">专业覆盖</span></div>
           <div class="metric__value num">
-            {{ majorsReady ? majorOptions.length : '—'
+            {{ majorCountText
             }}<span v-if="majorsReady" class="metric__unit">个</span>
           </div>
           <div class="metric__note">归档专业实时更新</div>
         </div>
       </div>
-      <div class="metric metric--rich">
+      <div class="metric metric--rich hover-lift">
         <span class="metric__icon is-pink"><el-icon><Tickets /></el-icon></span>
         <div class="metric__body">
           <div class="metric__top"><span class="metric__label">累计选课</span></div>
           <div class="metric__value num">
-            {{ statsReady && overview ? overview.selectionCount : '—'
+            {{ selectionCountText
             }}<span v-if="statsReady && overview" class="metric__unit">条</span>
           </div>
           <div class="metric__note">学生选课记录总数</div>
         </div>
       </div>
-      <div class="metric metric--rich">
+      <div class="metric metric--rich hover-lift">
         <span class="metric__icon is-mint"><el-icon><Medal /></el-icon></span>
         <div class="metric__body">
           <div class="metric__top"><span class="metric__label">已出分成绩</span></div>
           <div class="metric__value num">
-            {{ statsReady && overview ? overview.gradedCount : '—'
+            {{ gradedCountText
             }}<span v-if="statsReady && overview" class="metric__unit">条</span>
           </div>
           <div class="metric__note">已计入绩点的记录</div>
@@ -600,7 +619,7 @@ onMounted(() => {
       </div>
     </section>
 
-    <div class="filter-bar reveal reveal-1">
+    <div class="filter-bar rise-in" style="--rise-delay: 110ms">
       <div class="filter-field filter-field--grow">
         <span class="filter-field__label">关键词</span>
         <el-input
@@ -651,7 +670,7 @@ onMounted(() => {
       <span class="text-soft num filter-count">共 {{ total }} 条</span>
     </div>
 
-    <section class="panel panel--flush reveal reveal-2">
+    <section class="panel panel--flush rise-in" style="--rise-delay: 160ms">
       <div class="panel__head">
         <div class="panel__titles">
           <h2 class="panel__title">学生档案</h2>
@@ -1025,7 +1044,11 @@ onMounted(() => {
                     role="img"
                     :aria-label="`学分进度 ${creditPercent.toFixed(0)}%`"
                   >
-                    <div class="score-bar__fill" :style="{ width: `${creditPercent}%` }" />
+                    <div
+                      class="score-bar__fill bar-grow"
+                      style="--grow-delay: 120ms"
+                      :style="{ width: `${creditPercent}%` }"
+                    />
                   </div>
                 </div>
                 <div class="record-stat">
@@ -1064,7 +1087,7 @@ onMounted(() => {
                     :aria-label="`${band.name} ${band.value} 门，占 ${band.percent.toFixed(0)}%`"
                   >
                     <div
-                      class="band-row__fill"
+                      class="band-row__fill bar-grow"
                       :class="band.fillClass"
                       :style="{ width: band.width }"
                     />
@@ -1230,6 +1253,117 @@ onMounted(() => {
 
 .skeleton-wrap {
   padding: 22px;
+}
+
+/* ---------- 极光动效：图标 / 行入场 / 生长条 / 头像 ---------- */
+.metric--rich .metric__icon {
+  transition: transform 200ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .metric--rich:hover .metric__icon {
+    transform: scale(1.08);
+  }
+}
+
+@keyframes aurora-row-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.roster-table :deep(.el-table__row) {
+  animation: aurora-row-enter 0.36s var(--ease-out) both;
+}
+
+.roster-table :deep(.el-table__row:nth-child(1)) {
+  animation-delay: 0ms;
+}
+
+.roster-table :deep(.el-table__row:nth-child(2)) {
+  animation-delay: 30ms;
+}
+
+.roster-table :deep(.el-table__row:nth-child(3)) {
+  animation-delay: 60ms;
+}
+
+.roster-table :deep(.el-table__row:nth-child(4)) {
+  animation-delay: 90ms;
+}
+
+.roster-table :deep(.el-table__row:nth-child(5)) {
+  animation-delay: 120ms;
+}
+
+.roster-table :deep(.el-table__row:nth-child(6)) {
+  animation-delay: 150ms;
+}
+
+.roster-table :deep(.el-table__row:nth-child(7)) {
+  animation-delay: 180ms;
+}
+
+.roster-table :deep(.el-table__row:nth-child(8)) {
+  animation-delay: 210ms;
+}
+
+.roster-table :deep(.el-table__row:nth-child(9)) {
+  animation-delay: 240ms;
+}
+
+.roster-table :deep(.el-table__row:nth-child(10)) {
+  animation-delay: 270ms;
+}
+
+.student-cell__avatar {
+  transition: transform 200ms var(--ease-out), box-shadow 200ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .student-cell:hover .student-cell__avatar {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes aurora-bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.bar-grow {
+  transform-origin: left center;
+  animation: aurora-bar-grow 0.6s var(--ease-out) both;
+  animation-delay: var(--grow-delay, 0ms);
+}
+
+.band-list .band-row:nth-child(1) .bar-grow {
+  animation-delay: 60ms;
+}
+
+.band-list .band-row:nth-child(2) .bar-grow {
+  animation-delay: 110ms;
+}
+
+.band-list .band-row:nth-child(3) .bar-grow {
+  animation-delay: 160ms;
+}
+
+.band-list .band-row:nth-child(4) .bar-grow {
+  animation-delay: 210ms;
+}
+
+.band-list .band-row:nth-child(5) .bar-grow {
+  animation-delay: 260ms;
 }
 
 /* ---------- 名册表格 ---------- */

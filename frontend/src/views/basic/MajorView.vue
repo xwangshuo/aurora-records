@@ -4,6 +4,7 @@ import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { Files, Medal, Plus, Refresh, Search, Star, Ticket, UserFilled } from '@element-plus/icons-vue'
 import { dashboardApi, majorApi } from '@/api'
+import { useCountUp } from '@/composables/useCountUp'
 import type { DashboardInsights, Major, MajorStats } from '@/types'
 
 const loading = ref(false)
@@ -106,6 +107,35 @@ const weightedPassRate = computed(() => {
   )
   return sum / gradedWeight.value
 })
+
+/* 极光动效 · KPI 数字滚动计数（单位保留在相邻 span） */
+const majorCountText = useCountUp(
+  () => (majorCountReady.value ? majorCount.value : null),
+  { decimals: 0, delay: 120, duration: 1100 },
+)
+const totalStudentsText = useCountUp(
+  () => (statsReady.value ? totalStudents.value : null),
+  { decimals: 0, delay: 180, duration: 1100 },
+)
+const averageSizeText = useCountUp(
+  () =>
+    statsReady.value && majorCount.value > 0 ? averageSize.value : null,
+  { decimals: 1, delay: 240, duration: 1100 },
+)
+const weightedAvgText = useCountUp(
+  () =>
+    statsReady.value && gradedMajorStats.value.length > 0
+      ? weightedAverageScore.value
+      : null,
+  { decimals: 1, delay: 300, duration: 1100 },
+)
+const passRateKpiText = useCountUp(
+  () =>
+    statsReady.value && gradedMajorStats.value.length > 0
+      ? weightedPassRate.value
+      : null,
+  { decimals: 1, delay: 360, duration: 1100 },
+)
 
 const statsNote = computed(() => {
   if (statsLoading.value) return '正在汇总统计'
@@ -322,7 +352,7 @@ onMounted(() => {
 
 <template>
   <div class="app-page">
-    <header class="page-head">
+    <header class="page-head rise-in" style="--rise-delay: 40ms">
       <div class="page-head__main">
         <span class="eyebrow-line">学籍档案 · 专业</span>
         <h1 class="page-head__title">专业目录</h1>
@@ -335,57 +365,57 @@ onMounted(() => {
       </div>
     </header>
 
-    <section class="metric-strip reveal" style="--cols: 5">
-      <div class="metric metric--rich">
+    <section class="metric-strip rise-in stagger" style="--cols: 5">
+      <div class="metric metric--rich hover-lift">
         <span class="metric__icon is-violet"><el-icon><Files /></el-icon></span>
         <div class="metric__body">
           <div class="metric__top"><span class="metric__label">专业总数</span></div>
           <div class="metric__value num">
-            {{ majorCountReady ? majorCount : '—'
+            {{ majorCountText
             }}<span v-if="majorCountReady" class="metric__unit">个</span>
           </div>
           <div class="metric__note">归属与培养计划</div>
         </div>
       </div>
-      <div class="metric metric--rich">
+      <div class="metric metric--rich hover-lift">
         <span class="metric__icon is-cyan"><el-icon><UserFilled /></el-icon></span>
         <div class="metric__body">
           <div class="metric__top"><span class="metric__label">在册学生</span></div>
           <div class="metric__value num">
-            {{ statsReady ? totalStudents : '—'
+            {{ totalStudentsText
             }}<span v-if="statsReady" class="metric__unit">人</span>
           </div>
           <div class="metric__note">按专业归属汇总</div>
         </div>
       </div>
-      <div class="metric metric--rich">
+      <div class="metric metric--rich hover-lift">
         <span class="metric__icon is-amber"><el-icon><Ticket /></el-icon></span>
         <div class="metric__body">
           <div class="metric__top"><span class="metric__label">平均规模</span></div>
           <div class="metric__value num">
-            {{ statsReady && majorCount > 0 ? averageSize.toFixed(1) : '—'
+            {{ averageSizeText
             }}<span v-if="statsReady && majorCount > 0" class="metric__unit">人/专业</span>
           </div>
           <div class="metric__note">各专业人数均值</div>
         </div>
       </div>
-      <div class="metric metric--rich">
+      <div class="metric metric--rich hover-lift">
         <span class="metric__icon is-mint"><el-icon><Medal /></el-icon></span>
         <div class="metric__body">
           <div class="metric__top"><span class="metric__label">全校平均分</span></div>
           <div class="metric__value num">
-            {{ statsReady && gradedMajorStats.length > 0 ? weightedAverageScore.toFixed(1) : '—'
+            {{ weightedAvgText
             }}<span v-if="statsReady && gradedMajorStats.length > 0" class="metric__unit">分</span>
           </div>
           <div class="metric__note">{{ statsNote }}</div>
         </div>
       </div>
-      <div class="metric metric--rich">
+      <div class="metric metric--rich hover-lift">
         <span class="metric__icon is-pink"><el-icon><Star /></el-icon></span>
         <div class="metric__body">
           <div class="metric__top"><span class="metric__label">平均及格率</span></div>
           <div class="metric__value num">
-            {{ statsReady && gradedMajorStats.length > 0 ? weightedPassRate.toFixed(1) : '—'
+            {{ passRateKpiText
             }}<span v-if="statsReady && gradedMajorStats.length > 0" class="metric__unit">%</span>
           </div>
           <div class="metric__note">按在册人数加权</div>
@@ -411,7 +441,7 @@ onMounted(() => {
       </template>
     </el-alert>
 
-    <div class="filter-bar reveal reveal-1">
+    <div class="filter-bar rise-in" style="--rise-delay: 110ms">
       <div class="filter-field filter-field--grow">
         <span class="filter-field__label">关键词</span>
         <el-input
@@ -431,7 +461,7 @@ onMounted(() => {
       <span class="text-soft num filter-count">共 {{ total }} 条</span>
     </div>
 
-    <section class="panel panel--flush reveal reveal-2">
+    <section class="panel panel--flush rise-in" style="--rise-delay: 160ms">
       <div class="panel__head">
         <div class="panel__titles">
           <h2 class="panel__title">专业档案</h2>
@@ -497,7 +527,7 @@ onMounted(() => {
                 </div>
                 <div class="score-bar" aria-hidden="true">
                   <div
-                    class="score-bar__fill"
+                    class="score-bar__fill bar-grow"
                     :class="{ 'score-bar__fill--muted': studentCountOf(row.majorId) === 0 }"
                     :style="{ width: barWidthOf(row.majorId) }"
                   />
@@ -527,7 +557,7 @@ onMounted(() => {
                   :aria-label="`及格率 ${passRateText(row.majorId)}`"
                 >
                   <div
-                    class="score-bar__fill"
+                    class="score-bar__fill bar-grow"
                     :class="passBarTone(row.majorId)"
                     :style="{ width: passBarWidth(row.majorId) }"
                   />
@@ -697,6 +727,96 @@ onMounted(() => {
 
 .skeleton-wrap {
   padding: 22px;
+}
+
+/* ---------- 极光动效：图标 / 行入场 / 生长条 / 目录徽标 ---------- */
+.metric--rich .metric__icon {
+  transition: transform 200ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .metric--rich:hover .metric__icon {
+    transform: scale(1.08);
+  }
+}
+
+@keyframes aurora-row-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.major-table :deep(.el-table__row) {
+  animation: aurora-row-enter 0.36s var(--ease-out) both;
+}
+
+.major-table :deep(.el-table__row:nth-child(1)) {
+  animation-delay: 0ms;
+}
+
+.major-table :deep(.el-table__row:nth-child(2)) {
+  animation-delay: 30ms;
+}
+
+.major-table :deep(.el-table__row:nth-child(3)) {
+  animation-delay: 60ms;
+}
+
+.major-table :deep(.el-table__row:nth-child(4)) {
+  animation-delay: 90ms;
+}
+
+.major-table :deep(.el-table__row:nth-child(5)) {
+  animation-delay: 120ms;
+}
+
+.major-table :deep(.el-table__row:nth-child(6)) {
+  animation-delay: 150ms;
+}
+
+.major-table :deep(.el-table__row:nth-child(7)) {
+  animation-delay: 180ms;
+}
+
+.major-table :deep(.el-table__row:nth-child(8)) {
+  animation-delay: 210ms;
+}
+
+.major-table :deep(.el-table__row:nth-child(9)) {
+  animation-delay: 240ms;
+}
+
+.major-table :deep(.el-table__row:nth-child(10)) {
+  animation-delay: 270ms;
+}
+
+.major-cell__chip {
+  transition: transform 200ms var(--ease-out), box-shadow 200ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .major-cell:hover .major-cell__chip {
+    transform: scale(1.08);
+  }
+}
+
+@keyframes aurora-bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.bar-grow {
+  transform-origin: left center;
+  animation: aurora-bar-grow 0.6s var(--ease-out) both;
 }
 
 /* ---------- 专业表格 ---------- */

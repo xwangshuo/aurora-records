@@ -17,6 +17,7 @@ import {
   User,
 } from '@element-plus/icons-vue'
 import { markApi } from '@/api'
+import { useCountUp } from '@/composables/useCountUp'
 import { downloadBlob } from '@/utils/download'
 import type { CourseStats, MarkCourse, MarkEntry, RosterImportResult } from '@/types'
 
@@ -170,9 +171,11 @@ const averageScore = computed<number | null>(() => {
   return Math.round((total / values.length) * 10) / 10
 })
 
-const averageText = computed(() =>
-  averageScore.value === null ? '—' : averageScore.value.toFixed(1)
-)
+/* 极光动效 · KPI 数字滚动：无成绩时显示占位符 */
+const totalCountText = useCountUp(() => totalCount.value)
+const gradedCountText = useCountUp(() => gradedCount.value)
+const pendingCountText = useCountUp(() => pendingCount.value)
+const averageTextUp = useCountUp(() => averageScore.value, { decimals: 1 })
 
 const isDirty = computed(() =>
   rows.value.some((row) => {
@@ -621,7 +624,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="app-page">
-    <header class="page-head">
+    <header class="page-head rise-in">
       <div class="page-head__main">
         <span class="eyebrow-line">学籍档案 · 成绩管理</span>
         <h1 class="page-head__title">录入成绩</h1>
@@ -648,7 +651,7 @@ onBeforeUnmount(() => {
         <div class="metric__body">
           <div class="metric__label">应录人数</div>
           <div class="metric__value num">
-            {{ totalCount }}<span class="metric__unit">人</span>
+            {{ totalCountText }}<span class="metric__unit">人</span>
           </div>
           <div class="metric__note">当前课程选课名单</div>
         </div>
@@ -658,7 +661,7 @@ onBeforeUnmount(() => {
         <div class="metric__body">
           <div class="metric__label">已出分</div>
           <div class="metric__value num">
-            {{ gradedCount }}<span class="metric__unit">人</span>
+            {{ gradedCountText }}<span class="metric__unit">人</span>
           </div>
           <div class="metric__note">占名单 {{ progressPercent }}%</div>
         </div>
@@ -668,7 +671,7 @@ onBeforeUnmount(() => {
         <div class="metric__body">
           <div class="metric__label">未出分</div>
           <div class="metric__value num">
-            {{ pendingCount }}<span class="metric__unit">人</span>
+            {{ pendingCountText }}<span class="metric__unit">人</span>
           </div>
           <div class="metric__note">留空将不计入本次提交</div>
         </div>
@@ -678,7 +681,7 @@ onBeforeUnmount(() => {
         <div class="metric__body">
           <div class="metric__label">平均分</div>
           <div class="metric__value num">
-            {{ averageText }}<span v-if="averageScore !== null" class="metric__unit">分</span>
+            {{ averageTextUp }}<span v-if="averageScore !== null" class="metric__unit">分</span>
           </div>
           <div class="metric__note">按当前已填成绩即时计算</div>
         </div>
@@ -792,7 +795,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div v-else class="stats-layout">
-          <div class="stats-overview">
+          <div class="stats-overview stagger">
             <div class="stat-figure">
               <span class="stat-figure__label">平均分</span>
               <span class="stat-figure__value num">
@@ -842,7 +845,7 @@ onBeforeUnmount(() => {
               <span>分数段</span>
               <span class="text-soft">占已出分人数</span>
             </div>
-            <div v-for="band in statsBands" :key="band.name" class="band-row">
+            <div v-for="(band, index) in statsBands" :key="band.name" class="band-row">
               <span class="band-row__name">{{ band.name }}</span>
               <div
                 class="band-row__track"
@@ -850,9 +853,9 @@ onBeforeUnmount(() => {
                 :aria-label="`${band.name}：${band.value} 人，占 ${bandPercent(band.value).toFixed(1)}%`"
               >
                 <span
-                  class="band-row__fill"
+                  class="band-row__fill bar-grow"
                   :class="bandFillClass(band.name)"
-                  :style="{ width: `${bandPercent(band.value)}%` }"
+                  :style="{ width: `${bandPercent(band.value)}%`, '--grow-delay': `${index * 70}ms` }"
                 />
               </div>
               <span class="band-row__count num">
@@ -948,6 +951,7 @@ onBeforeUnmount(() => {
             :data="filteredRows"
             row-key="sno"
             :row-class-name="rowClassName"
+            class="mark-table"
             max-height="520"
             style="width: 100%"
           >
@@ -1306,6 +1310,83 @@ onBeforeUnmount(() => {
   transition: width 0.5s var(--ease-out);
 }
 
+/* 分数段条形从 0 生长到目标宽度 */
+@keyframes aurora-bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.bar-grow {
+  transform-origin: left center;
+  animation: aurora-bar-grow 0.6s var(--ease-out) both;
+  animation-delay: var(--grow-delay, 0ms);
+}
+
+/* 名单表格行轻入场：前 10 行错峰，步长 30ms */
+@keyframes aurora-row-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.mark-table :deep(.el-table__row) {
+  animation: aurora-row-enter 0.4s var(--ease-out) both;
+}
+
+.mark-table :deep(.el-table__row:nth-child(1)) {
+  animation-delay: 0ms;
+}
+
+.mark-table :deep(.el-table__row:nth-child(2)) {
+  animation-delay: 30ms;
+}
+
+.mark-table :deep(.el-table__row:nth-child(3)) {
+  animation-delay: 60ms;
+}
+
+.mark-table :deep(.el-table__row:nth-child(4)) {
+  animation-delay: 90ms;
+}
+
+.mark-table :deep(.el-table__row:nth-child(5)) {
+  animation-delay: 120ms;
+}
+
+.mark-table :deep(.el-table__row:nth-child(6)) {
+  animation-delay: 150ms;
+}
+
+.mark-table :deep(.el-table__row:nth-child(7)) {
+  animation-delay: 180ms;
+}
+
+.mark-table :deep(.el-table__row:nth-child(8)) {
+  animation-delay: 210ms;
+}
+
+.mark-table :deep(.el-table__row:nth-child(9)) {
+  animation-delay: 240ms;
+}
+
+.mark-table :deep(.el-table__row:nth-child(10)) {
+  animation-delay: 270ms;
+}
+
+/* 分数输入框 focus 光晕过渡 */
+.mark-input :deep(.el-input__wrapper) {
+  transition: box-shadow 0.2s ease, background 0.2s ease;
+}
+
 .band-row__fill--top {
   background: linear-gradient(90deg, #34d399, #10b9a3);
 }
@@ -1548,6 +1629,18 @@ onBeforeUnmount(() => {
   color: var(--seal);
 }
 
+/* 吸底保存条一次性从下方轻浮现，结束后不保留位移 */
+@keyframes foot-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .grade-foot {
   position: sticky;
   bottom: 0;
@@ -1560,6 +1653,8 @@ onBeforeUnmount(() => {
   border-top: 1px solid var(--hairline);
   backdrop-filter: blur(12px);
   font-size: 12px;
+  animation: foot-rise 0.45s var(--ease-out) backwards;
+  animation-delay: 200ms;
 }
 
 .grade-foot__meta {

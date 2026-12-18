@@ -16,6 +16,7 @@ import {
   UserFilled,
 } from '@element-plus/icons-vue'
 import { courseApi, majorApi, studentApi, trainingPlanApi } from '@/api'
+import { useCountUp } from '@/composables/useCountUp'
 import type { Course, Major, StudentItem, TrainingPlanCourse, TrainingPlanStudent } from '@/types'
 
 const majorOptions = ref<Major[]>([])
@@ -77,6 +78,17 @@ const plannedSelections = computed(() =>
 )
 const unselectedCourses = computed(
   () => list.value.filter((row) => row.studentCount === 0).length,
+)
+
+/* 极光动效 · KPI 数字滚动：选择专业后从 0 缓动到目标值 */
+const plannedCourseText = useCountUp(() => (currentMajorId.value ? list.value.length : null))
+const plannedCreditText = useCountUp(
+  () => (currentMajorId.value ? plannedCredits.value : null),
+  { decimals: 1, trimZeros: true },
+)
+const plannedHoursText = useCountUp(() => (currentMajorId.value ? plannedHours.value : null))
+const plannedSelectionText = useCountUp(
+  () => (currentMajorId.value ? plannedSelections.value : null),
 )
 
 /** 卡片图标与渐变色轮换：紫 / 青 / 粉 / 薄荷 / 琥珀 */
@@ -324,7 +336,7 @@ onMounted(async () => {
 
 <template>
   <div class="app-page">
-    <header class="page-head">
+    <header class="page-head rise-in">
       <div class="page-head__main">
         <span class="eyebrow-line">学籍档案 · 教学计划</span>
         <h1 class="page-head__title">培养计划</h1>
@@ -350,7 +362,7 @@ onMounted(async () => {
         <div class="metric__body">
           <div class="metric__top"><span class="metric__label">计划课程</span></div>
           <div class="metric__value num">
-            {{ currentMajorId ? list.length : '—'
+            {{ plannedCourseText
             }}<span v-if="currentMajorId" class="metric__unit">门</span>
           </div>
           <div class="metric__note">当前专业培养计划的课程数</div>
@@ -361,7 +373,7 @@ onMounted(async () => {
         <div class="metric__body">
           <div class="metric__top"><span class="metric__label">计划学分</span></div>
           <div class="metric__value num">
-            {{ currentMajorId ? formatCredit(plannedCredits) : '—'
+            {{ plannedCreditText
             }}<span v-if="currentMajorId" class="metric__unit">分</span>
           </div>
           <div class="metric__note">计划内课程学分合计</div>
@@ -372,7 +384,7 @@ onMounted(async () => {
         <div class="metric__body">
           <div class="metric__top"><span class="metric__label">计划学时</span></div>
           <div class="metric__value num">
-            {{ currentMajorId ? plannedHours : '—'
+            {{ plannedHoursText
             }}<span v-if="currentMajorId" class="metric__unit">学时</span>
           </div>
           <div class="metric__note">计划内课程学时合计</div>
@@ -383,7 +395,7 @@ onMounted(async () => {
         <div class="metric__body">
           <div class="metric__top"><span class="metric__label">选课人次</span></div>
           <div class="metric__value num">
-            {{ currentMajorId ? plannedSelections : '—'
+            {{ plannedSelectionText
             }}<span v-if="currentMajorId" class="metric__unit">人次</span>
           </div>
           <div class="metric__note">
@@ -472,8 +484,13 @@ onMounted(async () => {
       </div>
 
       <template v-else>
-        <div v-loading="loading" class="plan-grid">
-          <article v-for="(row, index) in pagedRows" :key="row.courseId" class="plan-card">
+        <div v-loading="loading" class="plan-grid stagger">
+          <article
+            v-for="(row, index) in pagedRows"
+            :key="row.courseId"
+            class="plan-card sheen"
+            :style="{ '--card-delay': `${Math.min(index, 8) * 55}ms` }"
+          >
             <div class="plan-card__head">
               <span class="plan-card__icon" :class="cardGradient(index)">
                 <el-icon :size="26"><component :is="cardIcon(index)" /></el-icon>
@@ -756,6 +773,8 @@ onMounted(async () => {
 }
 
 .plan-card {
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -772,6 +791,24 @@ onMounted(async () => {
 .plan-card:hover {
   box-shadow: var(--shadow-2), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   transform: translateY(-2px);
+}
+
+/* 图标块反馈：卡片悬浮时轻微放大并旋转小角度 */
+.plan-card__icon {
+  transition: transform 200ms var(--ease-out);
+}
+
+.plan-card:hover .plan-card__icon {
+  transform: scale(1.08) rotate(-3deg);
+}
+
+/* 底部操作链接：颜色与位移过渡 */
+.plan-card__ops .el-button {
+  transition: color 0.18s var(--ease-out), transform 0.18s var(--ease-out);
+}
+
+.plan-card__ops .el-button:hover {
+  transform: translateY(-1px);
 }
 
 .plan-card__head {

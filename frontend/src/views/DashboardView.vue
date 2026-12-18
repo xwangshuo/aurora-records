@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import type { Component } from 'vue'
+import type { Component, Ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   AlarmClock,
@@ -26,12 +26,15 @@ import type { EChartsType } from 'echarts/core'
 import {
   AURORA,
   AURORA_SERIES,
-  areaFill,
+  MOTION,
   axisStyle,
-  glowLinePoint,
+  chartEnter,
   glowLineStyle,
+  lineMotion,
+  pieMotion,
   tooltipStyle,
 } from '../utils/auroraChart'
+import { useCountUp } from '../composables/useCountUp'
 import { dashboardApi, studentApi } from '../api'
 import { useUserStore } from '../stores/user'
 import type {
@@ -47,6 +50,7 @@ const userStore = useUserStore()
 const loading = ref(false)
 const error = ref('')
 const updatedAt = ref('')
+const progressReady = ref(false)
 
 const overview = ref<DashboardOverview | null>(null)
 const charts = ref<DashboardCharts | null>(null)
@@ -115,7 +119,7 @@ interface MetricDelta {
 
 interface MetricItem {
   label: string
-  value: string
+  display: Ref<string>
   unit: string
   note: string
   icon: string
@@ -134,6 +138,83 @@ const iconMap: Record<string, Component> = {
   rank: Trophy,
 }
 
+const pendingTotal = computed(() =>
+  (insights.value?.ungradedCourses ?? []).reduce((sum, item) => sum + item.ungradedCount, 0),
+)
+
+/* ------------------------------ KPI 数字滚动计数 ------------------------------ */
+
+const studentScoreRaw = useCountUp(
+  () => profile.value?.academic.averageScore ?? null,
+  { decimals: 1, delay: 140 },
+)
+const studentGpaRaw = useCountUp(
+  () => profile.value?.academic.averageGradePoint ?? null,
+  { decimals: 2, delay: 200 },
+)
+const studentCreditRaw = useCountUp(
+  () => profile.value?.academic.earnedCredit ?? null,
+  { decimals: 0, delay: 260 },
+)
+const studentRankRaw = useCountUp(
+  () => {
+    const academic = profile.value?.academic
+    return academic && academic.majorRank > 0 ? academic.majorRank : null
+  },
+  { decimals: 0, delay: 320, placeholder: '—' },
+)
+
+const studentCountRaw = useCountUp(
+  () => overview.value?.studentCount ?? null,
+  { separator: true, delay: 140 },
+)
+const courseCountRaw = useCountUp(
+  () => overview.value?.courseCount ?? null,
+  { separator: true, delay: 200 },
+)
+const selectionCountRaw = useCountUp(
+  () => overview.value?.selectionCount ?? null,
+  { separator: true, delay: 260 },
+)
+const overallScoreRaw = useCountUp(
+  () => overview.value?.averageScore ?? null,
+  { decimals: 1, delay: 320 },
+)
+const pendingRaw = useCountUp(() => pendingTotal.value, { separator: true, delay: 380 })
+
+function stripNumber(raw: Ref<string>): number {
+  const n = Number(raw.value.replace(/,/g, ''))
+  return Number.isFinite(n) ? n : NaN
+}
+
+function scoreText(raw: Ref<string>): Ref<string> {
+  return computed(() => {
+    const n = stripNumber(raw)
+    return Number.isFinite(n) ? fmtScore(n) : '—'
+  })
+}
+
+function pointText(raw: Ref<string>): Ref<string> {
+  return computed(() => {
+    const n = stripNumber(raw)
+    return Number.isFinite(n) ? fmtPoint(n) : '—'
+  })
+}
+
+function numberText(raw: Ref<string>): Ref<string> {
+  return computed(() => {
+    const n = stripNumber(raw)
+    return Number.isFinite(n) ? fmtNumber(n) : '—'
+  })
+}
+
+function countText(raw: Ref<string>): Ref<string> {
+  return computed(() => {
+    const n = stripNumber(raw)
+    return Number.isFinite(n) ? fmtInt(n) : '—'
+  })
+}
+
 const metrics = computed<MetricItem[]>(() => {
   if (isStudent.value) {
     const academic = profile.value?.academic
@@ -145,7 +226,7 @@ const metrics = computed<MetricItem[]>(() => {
     return [
       {
         label: '平均分',
-        value: fmtScore(academic.averageScore),
+        display: scoreText(studentScoreRaw),
         unit: '分',
         note: `已出分 ${academic.gradedCount} 门`,
         icon: 'average',
@@ -156,7 +237,7 @@ const metrics = computed<MetricItem[]>(() => {
       },
       {
         label: '平均绩点',
-        value: fmtPoint(academic.averageGradePoint),
+        display: pointText(studentGpaRaw),
         unit: '',
         note: '五分制 · 按学分加权',
         icon: 'gpa',
@@ -167,7 +248,7 @@ const metrics = computed<MetricItem[]>(() => {
       },
       {
         label: '已获学分',
-        value: fmtNumber(academic.earnedCredit),
+        display: numberText(studentCreditRaw),
         unit: '分',
         note: `计划 ${fmtNumber(academic.totalCredit)} 分`,
         icon: 'credit',
@@ -176,7 +257,7 @@ const metrics = computed<MetricItem[]>(() => {
       },
       {
         label: '专业排名',
-        value: academic.majorRank > 0 ? `${academic.majorRank}` : '—',
+        display: studentRankRaw,
         unit: academic.majorRank > 0 ? `/ ${academic.majorSize}` : '',
         note: academic.majorRank > 0 ? profile.value?.student.majorName ?? '' : '暂无可排名成绩',
         icon: 'rank',
@@ -197,7 +278,7 @@ const metrics = computed<MetricItem[]>(() => {
   return [
     {
       label: '在册学生',
-      value: fmtInt(data.studentCount),
+      display: countText(studentCountRaw),
       unit: '人',
       note: `覆盖 ${data.majorCount} 个专业`,
       icon: 'students',
@@ -205,7 +286,7 @@ const metrics = computed<MetricItem[]>(() => {
     },
     {
       label: '开设课程',
-      value: fmtInt(data.courseCount),
+      display: countText(courseCountRaw),
       unit: '门',
       note: `授课教师 ${data.teacherCount} 位`,
       icon: 'courses',
@@ -213,7 +294,7 @@ const metrics = computed<MetricItem[]>(() => {
     },
     {
       label: '选课记录',
-      value: fmtInt(data.selectionCount),
+      display: countText(selectionCountRaw),
       unit: '条',
       note: `已出分 ${fmtInt(data.gradedCount)} 条`,
       icon: 'selections',
@@ -221,7 +302,7 @@ const metrics = computed<MetricItem[]>(() => {
     },
     {
       label: '全校平均分',
-      value: fmtScore(data.averageScore),
+      display: scoreText(overallScoreRaw),
       unit: '分',
       note: '按已出分成绩计算',
       icon: 'average',
@@ -232,7 +313,7 @@ const metrics = computed<MetricItem[]>(() => {
     },
     {
       label: '待录成绩',
-      value: fmtInt(pendingTotal.value),
+      display: countText(pendingRaw),
       unit: '人次',
       note: pendingTotal.value > 0 ? '存在未出分课程' : '本学期已全部出分',
       icon: 'pending',
@@ -249,10 +330,6 @@ function deltaClass(tone: 'up' | 'down' | 'flat'): string {
   if (tone === 'flat') return 'metric__delta is-flat'
   return 'metric__delta'
 }
-
-const pendingTotal = computed(() =>
-  (insights.value?.ungradedCourses ?? []).reduce((sum, item) => sum + item.ungradedCount, 0),
-)
 
 const majorRows = computed(() => insights.value?.majorStats ?? [])
 
@@ -372,6 +449,9 @@ async function load(): Promise<void> {
     loading.value = false
     await nextTick()
     renderCharts()
+    requestAnimationFrame(() => {
+      progressReady.value = true
+    })
   }
 }
 
@@ -385,7 +465,7 @@ function renderCharts(): void {
     }
     majorChart.setOption(
       {
-        animationDuration: 700,
+        ...chartEnter(MOTION.enter, 120),
         grid: { left: 6, right: 14, top: 40, bottom: 4, containLabel: true },
         tooltip: { trigger: 'axis', ...tooltipStyle },
         legend: {
@@ -411,11 +491,9 @@ function renderCharts(): void {
           {
             name: '平均分',
             type: 'line',
-            smooth: true,
             data: majorRows.value.map((row) => Number(Number(row.averageScore).toFixed(1))),
-            ...glowLinePoint(AURORA.violet),
+            ...lineMotion(AURORA.violet, 0, { areaAlpha: 0.42 }),
             lineStyle: glowLineStyle(AURORA.violet, 3),
-            areaStyle: { color: areaFill(AURORA.violet, 0.42, 0.02) },
             label: {
               show: true,
               position: 'top',
@@ -426,11 +504,9 @@ function renderCharts(): void {
           {
             name: '及格率 %',
             type: 'line',
-            smooth: true,
             data: majorRows.value.map((row) => Number(row.passRate)),
-            ...glowLinePoint(AURORA.cyan),
+            ...lineMotion(AURORA.cyan, 1, { areaAlpha: 0.16 }),
             lineStyle: glowLineStyle(AURORA.cyan, 2.5),
-            areaStyle: { color: areaFill(AURORA.cyan, 0.16, 0.01) },
           },
         ],
       },
@@ -446,7 +522,7 @@ function renderCharts(): void {
     }
     distributionChart.setOption(
       {
-        animationDuration: 700,
+        ...chartEnter(MOTION.enter, 160),
         tooltip: { trigger: 'item', ...tooltipStyle },
         title: {
           text: fmtScore(overview.value?.averageScore),
@@ -471,6 +547,7 @@ function renderCharts(): void {
             itemStyle: { borderColor: '#ffffff', borderWidth: 3, borderRadius: 6 },
             label: { show: false },
             emphasis: { scaleSize: 5 },
+            ...pieMotion(MOTION.enter, 160),
             data: bands.map((band, index) => ({
               name: band.name,
               value: band.value,
@@ -512,7 +589,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="app-page dash-page">
     <!-- 问候区 -->
-    <section class="dash-hero reveal">
+    <section class="dash-hero rise-in">
       <div class="dash-hero__main">
         <p class="dash-hero__eyebrow">{{ eyebrow }}</p>
         <h1 class="dash-hero__title">
@@ -572,8 +649,8 @@ onBeforeUnmount(() => {
 
     <template v-else>
       <!-- KPI 四/五卡 -->
-      <section v-if="metrics.length" class="metric-strip" :style="{ '--cols': String(metrics.length) }">
-        <div v-for="item in metrics" :key="item.label" class="metric metric--rich">
+      <section v-if="metrics.length" class="metric-strip stagger" :style="{ '--cols': String(metrics.length) }">
+        <div v-for="item in metrics" :key="item.label" class="metric metric--rich hover-lift">
           <span class="metric__icon" :class="item.tone">
             <el-icon><component :is="iconMap[item.icon]" /></el-icon>
           </span>
@@ -584,7 +661,7 @@ onBeforeUnmount(() => {
                 {{ item.delta.text }}
               </span>
             </div>
-            <p class="metric__value">{{ item.value }}<span class="metric__unit">{{ item.unit }}</span></p>
+            <p class="metric__value">{{ item.display.value }}<span class="metric__unit">{{ item.unit }}</span></p>
             <p class="metric__note">{{ item.note }}</p>
           </div>
         </div>
@@ -592,7 +669,7 @@ onBeforeUnmount(() => {
 
       <!-- 学生视角：课程成绩 + 学业档案 -->
       <div v-if="isStudent" class="dash-grid">
-        <article class="panel dash-col-7">
+        <article class="panel dash-col-7 rise-in hover-lift" style="--rise-delay: 120ms">
           <header class="panel__head">
             <div class="panel__titles">
               <h2 class="panel__title">课程成绩</h2>
@@ -655,7 +732,7 @@ onBeforeUnmount(() => {
           </div>
         </article>
 
-        <aside class="panel dash-col-5">
+        <aside class="panel dash-col-5 rise-in hover-lift" style="--rise-delay: 200ms">
           <header class="panel__head">
             <div class="panel__titles">
               <h2 class="panel__title">学业档案</h2>
@@ -701,7 +778,9 @@ onBeforeUnmount(() => {
                   <div
                     class="profile-progress__fill"
                     :style="{
-                      width: `${progressRatio(profile.academic.earnedCredit, profile.academic.totalCredit)}%`,
+                      width: progressReady
+                        ? `${progressRatio(profile.academic.earnedCredit, profile.academic.totalCredit)}%`
+                        : '0%',
                     }"
                   />
                 </div>
@@ -718,7 +797,11 @@ onBeforeUnmount(() => {
                   <div class="band-row__track">
                     <div
                       class="band-row__fill"
-                      :style="{ width: `${bandRatio(band.value, profile.academic.gradedCount)}%` }"
+                      :style="{
+                        width: progressReady
+                          ? `${bandRatio(band.value, profile.academic.gradedCount)}%`
+                          : '0%',
+                      }"
                     />
                   </div>
                   <span class="band-row__value num">{{ band.value }}</span>
@@ -736,7 +819,7 @@ onBeforeUnmount(() => {
       <!-- 教师/管理员视角：图表 + 学业洞察 -->
       <template v-else>
         <div class="dash-grid">
-          <article class="panel dash-col-7">
+          <article class="panel dash-col-7 rise-in hover-lift" style="--rise-delay: 120ms">
             <header class="panel__head">
               <div class="panel__titles">
                 <h2 class="panel__title">专业学业概览</h2>
@@ -755,7 +838,7 @@ onBeforeUnmount(() => {
             </div>
           </article>
 
-          <article class="panel dash-col-5">
+          <article class="panel dash-col-5 rise-in hover-lift" style="--rise-delay: 200ms">
             <header class="panel__head">
               <div class="panel__titles">
                 <h2 class="panel__title">成绩分布</h2>
@@ -782,8 +865,8 @@ onBeforeUnmount(() => {
           </article>
         </div>
 
-        <section v-if="showInsights && insights" class="insight-grid">
-          <article class="panel">
+        <section v-if="showInsights && insights" class="insight-grid stagger">
+          <article class="panel hover-lift">
             <header class="panel__head">
               <div class="panel__titles">
                 <h2 class="panel__title">优秀学生榜</h2>
@@ -813,7 +896,7 @@ onBeforeUnmount(() => {
             </div>
           </article>
 
-          <article class="panel">
+          <article class="panel hover-lift">
             <header class="panel__head">
               <div class="panel__titles">
                 <h2 class="panel__title">学业预警</h2>
@@ -858,7 +941,7 @@ onBeforeUnmount(() => {
             </div>
           </article>
 
-          <article class="panel">
+          <article class="panel hover-lift">
             <header class="panel__head">
               <div class="panel__titles">
                 <h2 class="panel__title">待录成绩</h2>
@@ -884,7 +967,11 @@ onBeforeUnmount(() => {
                     <div class="pending-row__track">
                       <div
                         class="pending-row__fill"
-                        :style="{ width: `${progressRatio(course.gradedCount, course.totalCount)}%` }"
+                        :style="{
+                          width: progressReady
+                            ? `${progressRatio(course.gradedCount, course.totalCount)}%`
+                            : '0%',
+                        }"
                       />
                     </div>
                     <p class="pending-row__meta num">
@@ -906,7 +993,7 @@ onBeforeUnmount(() => {
             </div>
           </article>
 
-          <article class="panel">
+          <article class="panel hover-lift">
             <header class="panel__head">
               <div class="panel__titles">
                 <h2 class="panel__title">学业结构</h2>
@@ -921,7 +1008,7 @@ onBeforeUnmount(() => {
                     :key="item.name"
                     class="standing-bar__seg"
                     :style="{
-                      width: `${bandRatio(item.value, standingTotal)}%`,
+                      width: progressReady ? `${bandRatio(item.value, standingTotal)}%` : '0%',
                       background: standingColor(item.name),
                     }"
                   />
@@ -1199,6 +1286,13 @@ onBeforeUnmount(() => {
   height: 42px;
   border-radius: 13px;
   font-size: 19px;
+  transition: transform 0.2s var(--ease-out);
+}
+
+@media (hover: hover) {
+  .metric--rich .metric__icon:hover {
+    transform: scale(1.08);
+  }
 }
 
 .metric--rich .metric__value {
@@ -1421,6 +1515,23 @@ onBeforeUnmount(() => {
   background: var(--jade);
   opacity: 0.86;
   border-radius: 4px;
+  transition: width 0.6s var(--ease-out);
+}
+
+.band-row:nth-of-type(2) .band-row__fill {
+  transition-delay: 70ms;
+}
+
+.band-row:nth-of-type(3) .band-row__fill {
+  transition-delay: 140ms;
+}
+
+.band-row:nth-of-type(4) .band-row__fill {
+  transition-delay: 210ms;
+}
+
+.band-row:nth-of-type(5) .band-row__fill {
+  transition-delay: 280ms;
 }
 
 .band-row:nth-of-type(4) .band-row__fill,
@@ -1647,6 +1758,23 @@ onBeforeUnmount(() => {
   height: 100%;
   background: var(--grad-primary);
   border-radius: 3px;
+  transition: width 0.6s var(--ease-out);
+}
+
+.pending-row:nth-of-type(2) .pending-row__fill {
+  transition-delay: 70ms;
+}
+
+.pending-row:nth-of-type(3) .pending-row__fill {
+  transition-delay: 140ms;
+}
+
+.pending-row:nth-of-type(4) .pending-row__fill {
+  transition-delay: 210ms;
+}
+
+.pending-row:nth-of-type(5) .pending-row__fill {
+  transition-delay: 280ms;
 }
 
 .pending-row__meta {

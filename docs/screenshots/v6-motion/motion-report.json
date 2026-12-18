@@ -1,0 +1,355 @@
+{
+  "generatedAt": "2026-12-18T04:16:12.535Z",
+  "scenes": {
+    "login": [
+      {
+        "frame": "f1-early",
+        "atMs": 60,
+        "file": "frames\\login-f1-early.png",
+        "runningAnimations": {
+          "total": 44,
+          "running": {
+            "aurora-drift": 1,
+            "aurora-ribbon": 1,
+            "blob-drift-violet-45f5edd7": 1,
+            "blob-drift-cyan-45f5edd7": 1,
+            "star-twinkle-45f5edd7": 6,
+            "glass-rise": 10,
+            "ledger-rise": 3,
+            "card-float-45f5edd7": 3,
+            "area-in-45f5edd7": 2,
+            "spark-draw-45f5edd7": 3,
+            "point-in-45f5edd7": 12,
+            "badge-breathe-45f5edd7": 1
+          }
+        }
+      },
+      {
+        "frame": "f2-entering",
+        "atMs": 300,
+        "file": "frames\\login-f2-entering.png",
+        "runningAnimations": {
+          "total": 39,
+          "running": {
+            "aurora-drift": 1,
+            "aurora-ribbon": 1,
+            "blob-drift-violet-45f5edd7": 1,
+            "blob-drift-cyan-45f5edd7": 1,
+            "star-twinkle-45f5edd7": 6,
+            "card-float-45f5edd7": 3,
+            "area-in-45f5edd7": 2,
+            "spark-draw-45f5edd7": 3,
+            "point-in-45f5edd7": 12,
+            "glass-rise": 8,
+            "badge-breathe-45f5edd7": 1
+          }
+        }
+      },
+      {
+        "frame": "f3-mid",
+        "atMs": 700,
+        "file": "frames\\login-f3-mid.png",
+        "runningAnimations": {
+          "total": 21,
+          "running": {
+            "aurora-drift": 1,
+            "aurora-ribbon": 1,
+            "blob-drift-violet-45f5edd7": 1,
+            "blob-drift-cyan-45f5edd7": 1,
+            "star-twinkle-45f5edd7": 6,
+            "card-float-45f5edd7": 3,
+            "spark-draw-45f5edd7": 3,
+            "point-in-45f5edd7": 4,
+            "badge-breathe-45f5edd7": 1
+          }
+        }
+      },
+      {
+        "frame": "f4-settled",
+        "atMs": 1600,
+        "file": "frames\\login-f4-settled.png",
+        "runningAnimations": {
+          "total": 14,
+          "running": {
+            "aurora-drift": 1,
+            "aurora-ribbon": 1,
+            "blob-drift-violet-45f5edd7": 1,
+            "blob-drift-cyan-45f5edd7": 1,
+            "star-twinkle-45f5edd7": 6,
+            "card-float-45f5edd7": 3,
+            "badge-breathe-45f5edd7": 1
+          }
+        }
+      },
+      {
+        "frame": "f5-later",
+        "atMs": 3600,
+        "file": "frames\\login-f5-later.png",
+        "runningAnimations": {
+          "total": 14,
+          "running": {
+            "aurora-drift": 1,
+            "aurora-ribbon": 1,
+            "blob-drift-violet-45f5edd7": 1,
+            "blob-drift-cyan-45f5edd7": 1,
+            "star-twinkle-45f5edd7": 6,
+            "card-float-45f5edd7": 3,
+            "badge-breathe-45f5edd7": 1
+          }
+        }
+      }
+    ],
+    "dashboard": [
+      {
+        "frame": "f1-counting",
+        "atMs": 90,
+        "file": "frames\\dashboard-f1-counting.png",
+        "runningAnimations": {
+          "total": 26,
+          "running": {
+            "width": 5,
+            "aurora-drift": 1,
+            "aurora-ribbon": 1,
+            "nebula-breathe-fedce037": 1,
+            "brand-glow-fedce037": 1,
+            "nav-flow-fedce037": 1,
+            "rail-dot-pulse-fedce037": 1,
+            "aura-float-a-fedce037": 1,
+            "aura-float-b-fedce037": 1,
+            "aura-float-c-fedce037": 1,
+            "glass-rise": 12
+          }
+        },
+        "kpiTexts": [
+          "在册学生108人覆盖 4 个专业",
+          "108人",
+          "开设课程6门授课教师 3 位",
+          "6门",
+          "选课记录563条已出分 428 条",
+          "563条",
+          "全校平均分达标63.3分按已出分成绩计算",
+          "63.3分",
+          "待录成绩待录178人次存在未出分课程",
+          "178人次"
+        ]
+      },
+      {
+        "frame": "f2-rising",
+        "atMs": 380,
+        "file": "frames\\dashboard-f2-rising.png",
+        "runningAnimations": {
+          "total": 9,
+          "running": {
+            "aurora-drift": 1,
+            "aurora-ribbon": 1,
+            "nebula-breathe-fedce037": 1,
+            "brand-glow-fedce037": 1,
+            "nav-flow-fedce037": 1,
+            "rail-dot-pulse-fedce037": 1,
+            "aura-float-a-fedce037": 1,
+            "aura-float-b-fedce037": 1,
+            "aura-float-c-fedce037": 1
+          }
+        },
+        "kpiTexts": [
+          "在册学生120人覆盖 4 个专业",
+          "120人",
+          "开设课程7门授课教师 3 位",
+          "7门",
+          "选课记录626条已出分 428 条",
+          "626条",
+          "全校平均分达标70.4分按已出分成绩计算",
+          "70.4分",
+          "待录成绩待录198人次存在未出分课程",
+          "198人次"
+        ]
+      },
+      {
+        "frame": "f3-drawing",
+        "atMs": 780,
+        "file": "frames\\dashboard-f3-drawing.png",
+        "runningAnimations": {
+          "total": 9,
+          "running": {
+            "aurora-drift": 1,
+            "aurora-ribbon": 1,
+            "nebula-breathe-fedce037": 1,
+            "brand-glow-fedce037": 1,
+            "nav-flow-fedce037": 1,
+            "rail-dot-pulse-fedce037": 1,
+            "aura-float-a-fedce037": 1,
+            "aura-float-b-fedce037": 1,
+            "aura-float-c-fedce037": 1
+          }
+        },
+        "kpiTexts": [
+          "在册学生120人覆盖 4 个专业",
+          "120人",
+          "开设课程7门授课教师 3 位",
+          "7门",
+          "选课记录626条已出分 428 条",
+          "626条",
+          "全校平均分达标70.4分按已出分成绩计算",
+          "70.4分",
+          "待录成绩待录198人次存在未出分课程",
+          "198人次"
+        ]
+      },
+      {
+        "frame": "f4-settled",
+        "atMs": 2200,
+        "file": "frames\\dashboard-f4-settled.png",
+        "runningAnimations": {
+          "total": 9,
+          "running": {
+            "aurora-drift": 1,
+            "aurora-ribbon": 1,
+            "nebula-breathe-fedce037": 1,
+            "brand-glow-fedce037": 1,
+            "nav-flow-fedce037": 1,
+            "rail-dot-pulse-fedce037": 1,
+            "aura-float-a-fedce037": 1,
+            "aura-float-b-fedce037": 1,
+            "aura-float-c-fedce037": 1
+          }
+        },
+        "kpiTexts": [
+          "在册学生120人覆盖 4 个专业",
+          "120人",
+          "开设课程7门授课教师 3 位",
+          "7门",
+          "选课记录626条已出分 428 条",
+          "626条",
+          "全校平均分达标70.4分按已出分成绩计算",
+          "70.4分",
+          "待录成绩待录198人次存在未出分课程",
+          "198人次"
+        ]
+      },
+      {
+        "frame": "f5-later",
+        "atMs": 4200,
+        "file": "frames\\dashboard-f5-later.png",
+        "runningAnimations": {
+          "total": 9,
+          "running": {
+            "aurora-drift": 1,
+            "aurora-ribbon": 1,
+            "nebula-breathe-fedce037": 1,
+            "brand-glow-fedce037": 1,
+            "nav-flow-fedce037": 1,
+            "rail-dot-pulse-fedce037": 1,
+            "aura-float-a-fedce037": 1,
+            "aura-float-b-fedce037": 1,
+            "aura-float-c-fedce037": 1
+          }
+        },
+        "kpiTexts": [
+          "在册学生120人覆盖 4 个专业",
+          "120人",
+          "开设课程7门授课教师 3 位",
+          "7门",
+          "选课记录626条已出分 428 条",
+          "626条",
+          "全校平均分达标70.4分按已出分成绩计算",
+          "70.4分",
+          "待录成绩待录198人次存在未出分课程",
+          "198人次"
+        ]
+      }
+    ],
+    "course": [
+      {
+        "frame": "f1-early",
+        "atMs": 90,
+        "file": "frames\\course-f1-early.png",
+        "runningAnimations": {
+          "total": 26,
+          "running": {
+            "aurora-drift": 1,
+            "aurora-ribbon": 1,
+            "nebula-breathe-fedce037": 1,
+            "brand-glow-fedce037": 1,
+            "nav-flow-fedce037": 1,
+            "rail-dot-pulse-fedce037": 1,
+            "aura-float-a-fedce037": 1,
+            "aura-float-b-fedce037": 1,
+            "aura-float-c-fedce037": 1,
+            "glass-rise": 8,
+            "ledger-rise": 2,
+            "bar-grow-x-352fa3f8": 7
+          }
+        }
+      },
+      {
+        "frame": "f2-stagger",
+        "atMs": 420,
+        "file": "frames\\course-f2-stagger.png",
+        "runningAnimations": {
+          "total": 14,
+          "running": {
+            "aurora-drift": 1,
+            "aurora-ribbon": 1,
+            "nebula-breathe-fedce037": 1,
+            "brand-glow-fedce037": 1,
+            "nav-flow-fedce037": 1,
+            "rail-dot-pulse-fedce037": 1,
+            "aura-float-a-fedce037": 1,
+            "aura-float-b-fedce037": 1,
+            "aura-float-c-fedce037": 1,
+            "bar-grow-x-352fa3f8": 4,
+            "glass-rise": 1
+          }
+        }
+      },
+      {
+        "frame": "f3-settled",
+        "atMs": 1800,
+        "file": "frames\\course-f3-settled.png",
+        "runningAnimations": {
+          "total": 9,
+          "running": {
+            "aurora-drift": 1,
+            "aurora-ribbon": 1,
+            "nebula-breathe-fedce037": 1,
+            "brand-glow-fedce037": 1,
+            "nav-flow-fedce037": 1,
+            "rail-dot-pulse-fedce037": 1,
+            "aura-float-a-fedce037": 1,
+            "aura-float-b-fedce037": 1,
+            "aura-float-c-fedce037": 1
+          }
+        }
+      }
+    ]
+  },
+  "reduced": {
+    "login": {
+      "file": "reduced\\login-reduced.png",
+      "runningAnimations": {
+        "total": 0,
+        "running": {}
+      }
+    },
+    "dashboard": {
+      "file": "reduced\\dashboard-reduced.png",
+      "runningAnimations": {
+        "total": 0,
+        "running": {}
+      },
+      "kpiTexts": [
+        "在册学生120人覆盖 4 个专业",
+        "120人",
+        "开设课程7门授课教师 3 位",
+        "7门",
+        "选课记录626条已出分 428 条",
+        "626条",
+        "全校平均分达标70.4分按已出分成绩计算",
+        "70.4分",
+        "待录成绩待录198人次存在未出分课程",
+        "198人次"
+      ]
+    }
+  },
+  "problems": []
+}

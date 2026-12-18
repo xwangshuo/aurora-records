@@ -4,6 +4,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { CircleCheck, Clock, Plus, Refresh, Search, User } from '@element-plus/icons-vue'
 import { userApi } from '@/api'
+import { useCountUp } from '@/composables/useCountUp'
 import type { UserItem } from '@/types'
 
 const props = defineProps<{ role: 'admin' | 'teacher' }>()
@@ -60,6 +61,11 @@ const filtered = computed(() => {
 
 const activeCount = computed(() => list.value.filter((item) => item.isAvailable).length)
 const disabledCount = computed(() => list.value.filter((item) => !item.isAvailable).length)
+
+/* 极光动效 · KPI 数字滚动计数（单位保留在相邻 span） */
+const totalText = useCountUp(() => list.value.length, { decimals: 0, delay: 120, duration: 1100 })
+const activeText = useCountUp(() => activeCount.value, { decimals: 0, delay: 180, duration: 1100 })
+const disabledText = useCountUp(() => disabledCount.value, { decimals: 0, delay: 240, duration: 1100 })
 
 /** 头像渐变按姓名散列取色，保证同一人颜色稳定 */
 const AVATAR_TONES = ['avatar--violet', 'avatar--cyan', 'avatar--mint', 'avatar--pink', 'avatar--amber']
@@ -184,7 +190,7 @@ onMounted(loadData)
 
 <template>
   <div class="app-page">
-    <header class="page-head">
+    <header class="page-head rise-in" style="--rise-delay: 40ms">
       <div class="page-head__main">
         <span class="eyebrow-line">{{ eyebrow }}</span>
         <h1 class="page-head__title">{{ noun }}账号</h1>
@@ -196,34 +202,34 @@ onMounted(loadData)
       </div>
     </header>
 
-    <section class="metric-strip reveal" style="--cols: 3">
-      <div class="metric metric--rich">
+    <section class="metric-strip rise-in stagger" style="--cols: 3">
+      <div class="metric metric--rich hover-lift">
         <span class="metric__icon is-violet"><el-icon><User /></el-icon></span>
         <div class="metric__body">
           <div class="metric__label">账号总数</div>
-          <div class="metric__value num">{{ list.length }}<span class="metric__unit">个</span></div>
+          <div class="metric__value num">{{ totalText }}<span class="metric__unit">个</span></div>
           <div class="metric__note">仅统计{{ noun }}角色</div>
         </div>
       </div>
-      <div class="metric metric--rich">
+      <div class="metric metric--rich hover-lift">
         <span class="metric__icon is-mint"><el-icon><CircleCheck /></el-icon></span>
         <div class="metric__body">
           <div class="metric__label">正常账号</div>
-          <div class="metric__value num">{{ activeCount }}<span class="metric__unit">个</span></div>
+          <div class="metric__value num">{{ activeText }}<span class="metric__unit">个</span></div>
           <div class="metric__note">可正常登录</div>
         </div>
       </div>
-      <div class="metric metric--rich">
+      <div class="metric metric--rich hover-lift">
         <span class="metric__icon is-amber"><el-icon><Clock /></el-icon></span>
         <div class="metric__body">
           <div class="metric__label">已停用</div>
-          <div class="metric__value num">{{ disabledCount }}<span class="metric__unit">个</span></div>
+          <div class="metric__value num">{{ disabledText }}<span class="metric__unit">个</span></div>
           <div class="metric__note">登录时会被拒绝</div>
         </div>
       </div>
     </section>
 
-    <div class="filter-bar reveal reveal-1">
+    <div class="filter-bar rise-in" style="--rise-delay: 110ms">
       <el-input
         v-model="keyword"
         placeholder="搜索姓名 / 登录名"
@@ -237,7 +243,7 @@ onMounted(loadData)
       </span>
     </div>
 
-    <section class="panel panel--flush reveal reveal-2">
+    <section class="panel panel--flush rise-in" style="--rise-delay: 160ms">
       <div class="panel__head">
         <div class="panel__titles">
           <h2 class="panel__title">{{ noun }}列表</h2>
@@ -245,7 +251,7 @@ onMounted(loadData)
         </div>
       </div>
 
-      <el-table v-loading="loading" :data="filtered">
+      <el-table v-loading="loading" :data="filtered" class="account-table">
         <el-table-column type="index" label="序号" width="72" align="center" />
         <el-table-column prop="loginName" :label="loginLabel" width="160">
           <template #default="{ row }">
@@ -334,6 +340,72 @@ onMounted(loadData)
   color: var(--ink-3);
 }
 
+/* ---------- 极光动效：图标 / 行入场 ---------- */
+.metric--rich .metric__icon {
+  transition: transform 200ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .metric--rich:hover .metric__icon {
+    transform: scale(1.08);
+  }
+}
+
+@keyframes aurora-row-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.account-table :deep(.el-table__row) {
+  animation: aurora-row-enter 0.36s var(--ease-out) both;
+}
+
+.account-table :deep(.el-table__row:nth-child(1)) {
+  animation-delay: 0ms;
+}
+
+.account-table :deep(.el-table__row:nth-child(2)) {
+  animation-delay: 30ms;
+}
+
+.account-table :deep(.el-table__row:nth-child(3)) {
+  animation-delay: 60ms;
+}
+
+.account-table :deep(.el-table__row:nth-child(4)) {
+  animation-delay: 90ms;
+}
+
+.account-table :deep(.el-table__row:nth-child(5)) {
+  animation-delay: 120ms;
+}
+
+.account-table :deep(.el-table__row:nth-child(6)) {
+  animation-delay: 150ms;
+}
+
+.account-table :deep(.el-table__row:nth-child(7)) {
+  animation-delay: 180ms;
+}
+
+.account-table :deep(.el-table__row:nth-child(8)) {
+  animation-delay: 210ms;
+}
+
+.account-table :deep(.el-table__row:nth-child(9)) {
+  animation-delay: 240ms;
+}
+
+.account-table :deep(.el-table__row:nth-child(10)) {
+  animation-delay: 270ms;
+}
+
 .user-cell {
   display: flex;
   align-items: center;
@@ -353,6 +425,13 @@ onMounted(loadData)
   font-size: 16px;
   font-weight: 700;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 6px 12px -6px rgba(60, 60, 140, 0.5);
+  transition: transform 200ms var(--ease-out), box-shadow 200ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .user-cell:hover .avatar {
+    transform: scale(1.06);
+  }
 }
 
 .avatar--violet {

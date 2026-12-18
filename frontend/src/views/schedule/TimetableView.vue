@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { AlarmClock, Medal, Notebook, Refresh } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
 import { scheduleApi } from '@/api'
+import { useCountUp } from '@/composables/useCountUp'
 import type { TimetableSlot } from '@/types'
 
 const router = useRouter()
@@ -43,11 +44,13 @@ interface PlacedSlot {
   slot: TimetableSlot
   lane: number
   lanes: number
+  enterDelay: number
 }
 
-/** 按天分栏：同一时间重叠的课程并排显示，互不遮挡 */
+/** 按天分栏：同一时间重叠的课程并排显示，互不遮挡；全局序号用于课表块错峰入场 */
 const dayLayouts = computed<Record<number, PlacedSlot[]>>(() => {
   const result: Record<number, PlacedSlot[]> = {}
+  let globalIndex = 0
   for (const day of DAYS) {
     const list = slots.value
       .filter((slot) => slot.weekday === day)
@@ -65,10 +68,14 @@ const dayLayouts = computed<Record<number, PlacedSlot[]>>(() => {
       while (active.some((item) => item.lane === lane)) lane += 1
       active.push({ lane, end: slot.endSection })
       laneCount = Math.max(laneCount, lane + 1)
-      placed.push({ slot, lane, lanes: 1 })
+      placed.push({ slot, lane, lanes: 1, enterDelay: 0 })
     }
 
-    result[day] = placed.map((item) => ({ ...item, lanes: laneCount }))
+    result[day] = placed.map((item) => {
+      const enterDelay = Math.min(globalIndex * 20, 880)
+      globalIndex += 1
+      return { ...item, lanes: laneCount, enterDelay }
+    })
   }
   return result
 })
@@ -80,6 +87,11 @@ const courseCount = computed(
 const weeklySections = computed(() =>
   slots.value.reduce((sum, slot) => sum + slot.endSection - slot.startSection + 1, 0),
 )
+
+/* 极光动效 · KPI 数字滚动：无排课时显示占位符 */
+const courseCountText = useCountUp(() => (slots.value.length ? courseCount.value : null))
+const slotCountText = useCountUp(() => (slots.value.length ? slots.value.length : null))
+const weeklySectionText = useCountUp(() => (slots.value.length ? weeklySections.value : null))
 
 const roleLabel = computed(() => {
   if (user.isAdmin) return '管理员视角 · 全校排课'
@@ -136,7 +148,7 @@ const palettes = [
 
 /** 每门课程一个稳定配色，卡片背景/边线/文字同源 */
 function blockStyle(item: PlacedSlot): Record<string, string> {
-  const { slot, lane, lanes } = item
+  const { slot, lane, lanes, enterDelay } = item
   const width = 100 / lanes
   const palette = palettes[hashCode(slot.courseId) % palettes.length]
   return {
@@ -147,6 +159,7 @@ function blockStyle(item: PlacedSlot): Record<string, string> {
     background: palette.bg,
     borderLeftColor: palette.left,
     color: palette.text,
+    animationDelay: `${enterDelay}ms`,
   }
 }
 
@@ -175,7 +188,7 @@ onMounted(load)
 
 <template>
   <div class="app-page">
-    <header class="page-head">
+    <header class="page-head rise-in">
       <div class="page-head__main">
         <span class="eyebrow-line">培养与选课 · 课程表</span>
         <h1 class="page-head__title">每周课表</h1>
@@ -193,7 +206,7 @@ onMounted(load)
         <div class="metric__body">
           <div class="metric__top"><span class="metric__label">课程门数</span></div>
           <div class="metric__value num">
-            {{ slots.length ? courseCount : '—'
+            {{ courseCountText
             }}<span v-if="slots.length" class="metric__unit">门</span>
           </div>
           <div class="metric__note">本周课表中出现的不同课程</div>
@@ -204,7 +217,7 @@ onMounted(load)
         <div class="metric__body">
           <div class="metric__top"><span class="metric__label">上课时段</span></div>
           <div class="metric__value num">
-            {{ slots.length ? slots.length : '—'
+            {{ slotCountText
             }}<span v-if="slots.length" class="metric__unit">段</span>
           </div>
           <div class="metric__note">每段包含星期、节次与教室</div>
@@ -215,7 +228,7 @@ onMounted(load)
         <div class="metric__body">
           <div class="metric__top"><span class="metric__label">周课时</span></div>
           <div class="metric__value num">
-            {{ slots.length ? weeklySections : '—'
+            {{ weeklySectionText
             }}<span v-if="slots.length" class="metric__unit">节</span>
           </div>
           <div class="metric__note">按每段跨越的节次数合计</div>
@@ -223,7 +236,7 @@ onMounted(load)
       </div>
     </section>
 
-    <section class="panel panel--flush">
+    <section class="panel panel--flush reveal reveal-1">
       <div class="panel__head">
         <div class="panel__titles">
           <div class="panel__title">周一至周日</div>
@@ -254,7 +267,7 @@ onMounted(load)
               <div
                 v-for="(label, index) in DAY_LABELS"
                 :key="label"
-                :class="['tt-head__day', { 'is-today': DAYS[index] === today }]"
+                :class="['tt-head__day', { 'is-today breathe-glow': DAYS[index] === today }]"
               >
                 {{ label }}
                 <span v-if="DAYS[index] === today" class="tt-head__now">今日</span>
@@ -406,6 +419,18 @@ onMounted(load)
   background-color: var(--jade-wash);
 }
 
+/* 课表块错峰入场：仅首屏一次，结束后交还 hover 位移 */
+@keyframes tt-block-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .tt-block {
   position: absolute;
   display: flex;
@@ -418,6 +443,7 @@ onMounted(load)
   border-radius: 10px;
   box-shadow: 0 2px 8px -2px rgb(40 46 110 / 12%), inset 0 1px 0 rgba(255, 255, 255, 0.6);
   cursor: default;
+  animation: tt-block-in 0.4s var(--ease-out) backwards;
   transition: box-shadow 160ms ease, transform 160ms ease;
 }
 
