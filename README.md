@@ -22,19 +22,25 @@
 │  │  └─ StudentScore.Api/             # 控制器、统一响应、异常中间件、Hub、依赖注入
 │  └─ tests/
 │     ├─ StudentScore.Domain.Tests/       # 54 个领域单元测试
-│     └─ StudentScore.Application.Tests/  # 18 个应用服务单元测试
+│     └─ StudentScore.Application.Tests/  # 63 个应用服务单元测试
 ├─ database/
 │  ├─ 01_create_database.sql           # 建库建表、索引、外键、扩展属性
 │  ├─ 02_init_data.sql                 # 演示数据（4 专业 / 7 课程 / 120 学生 / 626 条选课）
 │  └─ 03_course_schedule.sql           # 课程表演示排课（13 个上课时段，1-16 周）
 ├─ frontend/                           # Vue3 前端（开发端口 4000）
-├─ scripts/gen_init_data.py            # 演示数据生成脚本（可重新生成 02 脚本）
+├─ scripts/
+│  ├─ gen_init_data.py                 # 演示数据生成脚本（可重新生成 02 脚本）
+│  ├─ gen_manual.py                    # 软件说明书生成脚本（再导出 PDF）
+│  ├─ capture_screenshots.mjs          # 界面截图脚本（1440×900 实拍 17 张，写入 docs/screenshots/v3）
+│  └─ smoke_api.py                     # 接口冒烟脚本（后端启动后运行，可重复执行）
 ├─ .vscode/                            # 一键启动 / 构建 / 测试任务（launch.json、tasks.json）
 └─ docs/
    ├─ 软件说明书.docx                   # 课程提交用说明书（含截图与开发过程）
    ├─ 软件说明书.pdf                    # 同一文档的 PDF 版本（便于直接阅读）
-   ├─ screenshots/                      # 说明书引用的界面截图（旧版，保留）
-   └─ screenshots/v2/                   # 2026-12 重构后实拍截图（登录/三角色工作台/成绩单/选课/录入/账号）
+   ├─ screenshots/                      # 最初版界面截图（旧版，保留）
+   ├─ screenshots/v2/                   # 12-11 遗留截图（实测为 500×320 裁切，已弃用，勿用于提交）
+   ├─ screenshots/v3/                   # 2026-12-18 实拍 17 张 1440×900 截图（说明书第 7 章引用）
+   └─ 验证记录/                          # 单元测试与接口冒烟脚本的实跑输出
 ```
 
 ## 快速开始
@@ -46,10 +52,13 @@
 ```bash
 sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -f 65001 -b -i database/01_create_database.sql
 sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -f 65001 -b -i database/02_init_data.sql
+sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -f 65001 -b -i database/03_course_schedule.sql
 ```
 
-如使用完整版 SQL Server，把两条命令中的 `-S "(localdb)\MSSQLLocalDB"` 换成自己的实例名（如 `-S .`），并同步修改
+如使用完整版 SQL Server，把三条命令中的 `-S "(localdb)\MSSQLLocalDB"` 换成自己的实例名（如 `-S .`），并同步修改
 `backend/src/StudentScore.Api/appsettings.json` 中的连接串。`-f 65001` 用于正确读取 UTF-8 中文脚本。
+三条命令执行完毕后，`StudentDB` 中应有 9 张表（含课程表 `CourseSchedule`）、4 个专业、7 门课程、
+120 名学生、626 条选课记录与 13 条排课记录。
 
 ### 2. 启动后端
 
@@ -59,8 +68,8 @@ dotnet restore
 dotnet run --project src/StudentScore.Api
 ```
 
-监听 `http://localhost:5000`，Swagger/接口清单随开发环境提供。数据库连接串、JWT 参数均在
-`appsettings.json` 的 `ConnectionStrings:Default` 与 `Jwt` 节中配置。
+监听 `http://localhost:5000`，REST 接口统一使用 `/api` 前缀，响应体为 `{ code, message, data }`。
+数据库连接串、JWT 参数均在 `appsettings.json` 的 `ConnectionStrings:Default` 与 `Jwt` 节中配置。
 
 ### 3. 启动前端
 
@@ -105,13 +114,23 @@ cd backend
 dotnet test StudentScore.slnx
 ```
 
-当前共 72 个单元测试全部通过：
+当前共 117 个单元测试全部通过（2026-12-18 实跑，`docs/验证记录/单元测试运行记录.txt`）：
 
-- `StudentScore.Domain.Tests`（54 个）：GPA 计算口径、成绩区间与绩点换算、编号生成规则（含 JS 安全整数约束）
-- `StudentScore.Application.Tests`（18 个）：登录认证、停用/无角色拦截、修改密码规则、分页参数纠正
+- `StudentScore.Domain.Tests`（54 个）：GPA 计算口径、成绩区间与绩点换算、编号生成规则（含 JS 安全整数约束）、学业状态判定
+- `StudentScore.Application.Tests`（63 个）：登录认证（9）、分页参数（9）、课表服务（23）、花名册服务（8）、课程统计（7）、学业画像（7）
 
 接口联调另验证了：登录与角色越权（401/403）、成绩录入、成绩单导出（docx 2088 B / xlsx 3058 B）、
 SignalR 握手与消息投递（教师保存成绩 → 学生端收到 `scorePublished`）。
+
+接口冒烟脚本覆盖登录、越权（401/403）、课程表、成绩保存与查询、成绩单导出（docx/xlsx）、学业画像、
+课程统计、花名册导出/导入等真实链路，运行前请先初始化数据库并启动后端（`http://localhost:5000`）：
+
+```bash
+python scripts/smoke_api.py
+```
+
+脚本每次运行前会清理同名残留测试数据，结束时自动删除本次创建的测试课程与测试学生，可重复执行。
+2026-12-18 两轮实跑均为 40/40（退出码 0），完整输出见 `docs/验证记录/接口冒烟运行记录.txt`。
 
 ## 与课程知识点的对应
 
@@ -132,7 +151,7 @@ SignalR 握手与消息投递（教师保存成绩 → 学生端收到 `scorePub
 - **均分口径**：看板与学生画像的“平均分”是按已出分课程门次的算术平均；GPA 才是学分加权（`GpaCalculator`）。界面文案已统一为“平均分”，避免与“加权均分”混淆。
 - **演示账号**：登录页保留 admin / 1001 / 2026001 三个演示入口，便于答辩演示；生产部署应移除该数组或改为环境变量控制。
 - **前端体积**：Element Plus 全量注册 + ECharts 按需引入后，主包 gzip 约 289 kB，Dashboard 分包 gzip 约 195 kB；课程项目可接受，进一步优化可引入 `unplugin-vue-components` 按需注册。
-- **软件说明书**：`docs/软件说明书.docx` 中的截图仍是旧版界面，提交前请用 `docs/screenshots/v2/` 的实拍图替换。
+- **软件说明书**：`docs/软件说明书.docx` / `.pdf` 已由 `scripts/gen_manual.py` 按最新代码与 2026-12-18 实拍截图（`docs/screenshots/v3/`）重新生成；若后续再改代码，请先重拍截图（`node scripts/capture_screenshots.mjs`）再重跑生成脚本，保持文档与代码一致。
 
 > 说明：示例系统使用单工程 `StudentScore.Api` + 服务直接操作 SqlSugar；本项目按课程要求拆分为四个工程，
 > 并把「培养计划」从 `Mark` 表的隐式约定改为显式的 `MajorCourse` 关系表，使计划维护、选课加选与成绩录入三者语义清晰。
