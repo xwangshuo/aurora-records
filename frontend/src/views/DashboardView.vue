@@ -159,9 +159,9 @@ const standingTones: Record<string, string> = {
 }
 
 const standingColors: Record<string, string> = {
-  优秀: 'var(--jade)',
-  良好: 'var(--ok)',
-  关注: 'var(--brass)',
+  优秀: 'var(--ok)',
+  良好: 'var(--jade)',
+  关注: 'var(--warn)',
   高风险: 'var(--seal)',
 }
 
@@ -277,7 +277,7 @@ function renderCharts(): void {
           axisPointer: { type: 'shadow' },
           backgroundColor: tone.ink,
           borderWidth: 0,
-          textStyle: { color: '#f7f3e9', fontSize: 12 },
+          textStyle: { color: '#f2f4ff', fontSize: 12 },
         },
         legend: {
           top: 4,
@@ -304,9 +304,15 @@ function renderCharts(): void {
           {
             name: '平均分',
             type: 'bar',
-            barWidth: 20,
+            barWidth: 22,
             data: majorRows.value.map((row) => Number(Number(row.averageScore).toFixed(1))),
-            itemStyle: { color: tone.jade, borderRadius: [3, 3, 0, 0] },
+            itemStyle: {
+              color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                { offset: 0, color: '#8b7cff' },
+                { offset: 1, color: '#5b5bf0' },
+              ]),
+              borderRadius: [8, 8, 0, 0],
+            },
             label: {
               show: true,
               position: 'top',
@@ -318,11 +324,18 @@ function renderCharts(): void {
           {
             name: '及格率 %',
             type: 'line',
+            smooth: true,
             symbol: 'circle',
-            symbolSize: 6,
+            symbolSize: 7,
             data: majorRows.value.map((row) => Number(row.passRate)),
-            lineStyle: { color: tone.brass, width: 1.6 },
-            itemStyle: { color: tone.brass },
+            lineStyle: { color: '#22b8cf', width: 2.5 },
+            itemStyle: { color: '#22b8cf', borderColor: '#ffffff', borderWidth: 2 },
+            areaStyle: {
+              color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                { offset: 0, color: 'rgba(34, 184, 207, 0.22)' },
+                { offset: 1, color: 'rgba(34, 184, 207, 0.02)' },
+              ]),
+            },
           },
         ],
       },
@@ -337,7 +350,17 @@ function renderCharts(): void {
       resizeObserver?.observe(distributionWrapEl.value)
     }
     const tone = chartText()
-    const pieColors = [tone.jade, tone.ok, '#7fa696', tone.brass, tone.seal]
+    const bandPalette: Record<string, string> = {
+      优秀: '#12a17c',
+      良好: '#5b5bf0',
+      中等: '#22b8cf',
+      及格: '#f5a623',
+      不及格: '#e5484d',
+    }
+    const fallbackPalette = ['#5b5bf0', '#8b7cff', '#22b8cf', '#f5a623', '#e5484d']
+    const pieColors = bands.map(
+      (band, index) => bandPalette[band.name] ?? fallbackPalette[index % fallbackPalette.length],
+    )
     distributionChart.setOption(
       {
         animationDuration: 700,
@@ -350,7 +373,7 @@ function renderCharts(): void {
           textStyle: {
             fontFamily: cssToken('--font-serif'),
             fontSize: 30,
-            fontWeight: 600,
+            fontWeight: 700,
             color: tone.ink,
           },
           subtextStyle: { color: tone.ink3, fontSize: 11, fontFamily: tone.font },
@@ -359,7 +382,7 @@ function renderCharts(): void {
           trigger: 'item',
           backgroundColor: tone.ink,
           borderWidth: 0,
-          textStyle: { color: '#f7f3e9', fontSize: 12 },
+          textStyle: { color: '#f2f4ff', fontSize: 12 },
         },
         legend: {
           bottom: 0,
@@ -825,7 +848,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* ---------- 页首封面 ---------- */
+/* ---------- 页首封面（极光玻璃问候卡） ---------- */
 .dash-hero {
   position: relative;
   display: flex;
@@ -835,9 +858,14 @@ onBeforeUnmount(() => {
   padding: 34px 38px 30px;
   border-radius: var(--radius-l);
   background:
-    radial-gradient(120% 160% at 88% 10%, rgba(169, 130, 63, 0.22), transparent 46%),
-    linear-gradient(118deg, var(--pine) 0%, var(--pine-2) 58%, #1f4236 100%);
-  color: #f3efe3;
+    radial-gradient(90% 130% at 92% 0%, rgba(139, 124, 255, 0.18), transparent 55%),
+    radial-gradient(70% 110% at 8% 100%, rgba(34, 184, 207, 0.12), transparent 55%),
+    radial-gradient(50% 90% at 60% 110%, rgba(255, 128, 181, 0.1), transparent 60%),
+    var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  color: var(--ink);
   box-shadow: var(--shadow-2);
   overflow: hidden;
 }
@@ -848,7 +876,7 @@ onBeforeUnmount(() => {
   inset: 0;
   background-image: repeating-linear-gradient(
     90deg,
-    rgba(243, 239, 227, 0.045) 0 1px,
+    rgba(91, 91, 240, 0.035) 0 1px,
     transparent 1px 88px
   );
   pointer-events: none;
@@ -862,18 +890,22 @@ onBeforeUnmount(() => {
 
 .dash-hero__eyebrow {
   font-size: 11px;
+  font-weight: 600;
   letter-spacing: 0.26em;
-  color: rgba(243, 239, 227, 0.55);
+  background: var(--grad-primary);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 .dash-hero__title {
   margin-top: 10px;
   font-family: var(--font-serif);
   font-size: 36px;
-  font-weight: 600;
+  font-weight: 800;
   line-height: 1.18;
   letter-spacing: 0.01em;
-  color: #f7f3e9;
+  color: var(--ink);
 }
 
 .dash-hero__desc {
@@ -881,7 +913,7 @@ onBeforeUnmount(() => {
   max-width: 58ch;
   font-size: 13px;
   line-height: 1.75;
-  color: rgba(243, 239, 227, 0.66);
+  color: var(--ink-3);
 }
 
 .dash-hero__actions {
@@ -894,29 +926,19 @@ onBeforeUnmount(() => {
 .dash-hero :deep(.el-button) {
   height: 36px;
   padding: 0 16px;
-  background: rgba(247, 243, 233, 0.08);
-  border-color: rgba(247, 243, 233, 0.24);
-  color: #f3efe3;
   border-radius: var(--radius-m);
 }
 
-.dash-hero :deep(.el-button:hover) {
-  background: rgba(247, 243, 233, 0.16);
-  border-color: rgba(247, 243, 233, 0.4);
-  color: #fffdf7;
+.dash-hero :deep(.el-button--default) {
+  background: rgba(255, 255, 255, 0.85);
+  border-color: var(--hairline-strong);
+  color: var(--ink-2);
 }
 
-.dash-hero :deep(.el-button--primary) {
-  background: var(--brass);
-  border-color: var(--brass);
-  color: #1c1a12;
-  font-weight: 600;
-}
-
-.dash-hero :deep(.el-button--primary:hover) {
-  background: #b78f4b;
-  border-color: #b78f4b;
-  color: #14120c;
+.dash-hero :deep(.el-button--default:hover) {
+  background: var(--jade-soft);
+  border-color: var(--jade);
+  color: var(--jade-strong);
 }
 
 .dash-hero__date {
@@ -925,15 +947,16 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   min-width: 190px;
   padding-left: 28px;
-  border-left: 1px solid rgba(247, 243, 233, 0.16);
+  border-left: 1px solid rgba(99, 108, 180, 0.18);
   text-align: right;
 }
 
 .dash-hero__date-day {
   font-family: var(--font-serif);
   font-size: 15px;
+  font-weight: 600;
   letter-spacing: 0.02em;
-  color: rgba(247, 243, 233, 0.86);
+  color: var(--ink-2);
 }
 
 .dash-hero__date-meta {
@@ -943,7 +966,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   margin-top: 8px;
   font-size: 11.5px;
-  color: rgba(243, 239, 227, 0.5);
+  color: var(--ink-4);
 }
 
 .dash-hero__dot {
@@ -958,19 +981,19 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   margin-top: 14px;
-  padding: 5px 10px;
-  border: 1px solid rgba(247, 243, 233, 0.2);
-  border-radius: var(--radius-s);
-  background: transparent;
-  color: rgba(247, 243, 233, 0.72);
+  padding: 5px 12px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--ink-3);
   font-size: 11.5px;
   cursor: pointer;
   transition: border-color 0.2s var(--ease-out), color 0.2s var(--ease-out);
 }
 
 .dash-hero__refresh:hover {
-  border-color: rgba(247, 243, 233, 0.45);
-  color: #f7f3e9;
+  border-color: var(--jade);
+  color: var(--jade-strong);
 }
 
 .dash-hero__refresh:disabled {
@@ -1129,7 +1152,7 @@ onBeforeUnmount(() => {
 .profile-progress__fill {
   height: 100%;
   border-radius: 4px;
-  background: var(--jade);
+  background: var(--grad-primary);
   transition: width 0.6s var(--ease-out);
 }
 
@@ -1373,7 +1396,7 @@ onBeforeUnmount(() => {
 
 .pending-row__fill {
   height: 100%;
-  background: var(--jade);
+  background: var(--grad-primary);
   border-radius: 3px;
 }
 
@@ -1468,7 +1491,7 @@ onBeforeUnmount(() => {
     padding-left: 0;
     padding-top: 16px;
     border-left: 0;
-    border-top: 1px solid rgba(247, 243, 233, 0.16);
+    border-top: 1px solid rgba(99, 108, 180, 0.18);
     text-align: left;
   }
 
@@ -1497,14 +1520,6 @@ onBeforeUnmount(() => {
 
   .metric-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .metric-strip .metric {
-    border-top: 1px solid var(--hairline);
-  }
-
-  .metric-strip .metric:nth-child(-n + 2) {
-    border-top: 0;
   }
 }
 </style>

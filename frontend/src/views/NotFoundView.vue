@@ -50,8 +50,8 @@ const router = useRouter()
   content: "";
   position: absolute;
   inset: 8px;
-  border: 1px solid rgba(28, 35, 31, 0.07);
-  border-radius: 4px;
+  border: 1px solid rgba(91, 91, 240, 0.1);
+  border-radius: 14px;
   pointer-events: none;
 }
 
