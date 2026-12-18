@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowDown,
   ArrowRight,
+  Bell,
   Expand,
   Fold,
   Search,
@@ -63,12 +64,6 @@ const today = new Intl.DateTimeFormat('zh-CN', {
 }).format(new Date())
 
 const initials = computed(() => (userStore.displayName || '学').trim().slice(0, 1))
-
-const roleTone = computed(() => {
-  if (userStore.isAdmin) return 'pill--danger'
-  if (userStore.isTeacher) return 'pill--warn'
-  return 'pill--success'
-})
 
 watch(collapsed, (value) => {
   localStorage.setItem(SIDEBAR_KEY, value ? '1' : '0')
@@ -148,12 +143,43 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 
 <template>
   <div class="shell" :class="{ 'shell--collapsed': collapsed, 'shell--mobile-open': mobileOpen }">
-    <aside class="shell__aside">
+    <!-- 左侧悬浮极光导航卡 -->
+    <aside class="rail">
+      <div class="rail__nebula" aria-hidden="true"></div>
+
       <RouterLink to="/dashboard" class="brand">
-        <span class="brand__mark">学</span>
+        <span class="brand__mark" aria-hidden="true">
+          <svg viewBox="0 0 40 40" width="34" height="34" fill="none">
+            <defs>
+              <linearGradient id="aurora-a" x1="4" y1="4" x2="36" y2="30" gradientUnits="userSpaceOnUse">
+                <stop offset="0" stop-color="#7dd3fc" />
+                <stop offset="0.52" stop-color="#818cf8" />
+                <stop offset="1" stop-color="#c084fc" />
+              </linearGradient>
+              <linearGradient id="aurora-b" x1="36" y1="16" x2="10" y2="38" gradientUnits="userSpaceOnUse">
+                <stop offset="0" stop-color="#f0abfc" />
+                <stop offset="0.55" stop-color="#a78bfa" />
+                <stop offset="1" stop-color="#60a5fa" />
+              </linearGradient>
+            </defs>
+            <path
+              d="M20.4 4.2c7 1.6 12 6.4 13.4 13.4-3.6-5.2-8.6-8.2-14.6-9.2-4.4-.7-8.4.2-11.2 2.2 2.8-4.4 7.4-7 12.4-6.4Z"
+              fill="url(#aurora-a)"
+            />
+            <path
+              d="M35.8 21.6c-.9 7.2-6 12.2-13 14-5 1.3-9.8.7-12.8-1.1 5.2.4 10.8-.7 15.6-4 4-2.7 8.2-5.7 10.2-8.9Z"
+              fill="url(#aurora-b)"
+            />
+            <path
+              d="M7.4 28.2c-3-4.2-3.8-9.3-1.8-13.8 1 5 3.8 9 7.8 11.8 3 2.1 7 3.4 10 3.8-5.2 1.6-12 .8-16-1.8Z"
+              fill="url(#aurora-a)"
+              opacity="0.88"
+            />
+          </svg>
+        </span>
         <span class="brand__text">
           <span class="brand__name">学籍档案</span>
-          <span class="brand__sub">STUDENT RECORDS</span>
+          <span class="brand__sub">AURORA RECORDS</span>
         </span>
       </RouterLink>
 
@@ -172,28 +198,61 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
               <component :is="item.icon" />
             </el-icon>
             <span class="nav__label">{{ item.title }}</span>
-            <span class="nav__tick" aria-hidden="true"></span>
           </RouterLink>
         </template>
       </nav>
 
-      <div class="aside__foot">
-        <div class="aside__meta">
-          <span class="aside__dot"></span>
+      <div class="rail__foot">
+        <div class="rail__meta">
+          <span class="rail__dot live-dot"></span>
           <span>2026 学年 · 数据实时</span>
         </div>
-        <button class="aside__toggle" type="button" @click="collapsed = !collapsed">
+
+        <el-dropdown trigger="click" popper-class="rail-user-menu" placement="top-start">
+          <button class="rail-user" type="button">
+            <span class="rail-user__avatar">{{ initials }}</span>
+            <span class="rail-user__meta">
+              <span class="rail-user__name">{{ userStore.displayName }}</span>
+              <span class="rail-user__role">{{ userStore.roleName }}</span>
+            </span>
+            <el-icon class="rail-user__caret"><ArrowDown /></el-icon>
+          </button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item disabled>
+                {{ userStore.user?.sno ? `学号 ${userStore.user.sno}` : '账号已登录' }}
+              </el-dropdown-item>
+              <el-dropdown-item divided @click="handleLogout">
+                <el-icon><SwitchButton /></el-icon>
+                退出登录
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+
+        <button class="rail__toggle" type="button" @click="collapsed = !collapsed">
           <el-icon><Expand v-if="collapsed" /><Fold v-else /></el-icon>
-          <span>{{ collapsed ? '展开侧栏' : '收起侧栏' }}</span>
+          <span>{{ collapsed ? '展开导航' : '收起导航' }}</span>
         </button>
       </div>
     </aside>
 
-    <div class="shell__main">
+    <!-- 右侧玻璃主窗口 -->
+    <div class="stage">
+      <div class="stage__aura" aria-hidden="true">
+        <i class="stage__blob stage__blob--a"></i>
+        <i class="stage__blob stage__blob--b"></i>
+        <i class="stage__blob stage__blob--c"></i>
+      </div>
       <header class="topbar">
         <div class="topbar__left">
-          <button class="topbar__icon-btn" type="button" aria-label="切换侧栏" @click="toggleSidebar">
+          <button class="topbar__icon-btn topbar__menu-btn" type="button" aria-label="切换侧栏" @click="toggleSidebar">
             <el-icon><Expand v-if="collapsed" /><Fold v-else /></el-icon>
+          </button>
+          <button class="search-pill" type="button" @click="openCommand">
+            <el-icon><Search /></el-icon>
+            <span>搜索学生、课程、成绩…</span>
+            <kbd>Ctrl K</kbd>
           </button>
           <div class="crumbs">
             <span class="crumbs__group">{{ activeGroup?.title ?? '学籍档案' }}</span>
@@ -204,19 +263,14 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 
         <div class="topbar__right">
           <span class="topbar__date">{{ today }}</span>
-          <button class="search-trigger" type="button" @click="openCommand">
-            <el-icon><Search /></el-icon>
-            <span>搜索功能与页面</span>
-            <kbd>Ctrl K</kbd>
+          <button class="topbar__icon-btn topbar__bell" type="button" aria-label="消息通知" @click="openCommand">
+            <el-icon><Bell /></el-icon>
+            <span class="topbar__bell-dot"></span>
           </button>
-          <span class="topbar__divider"></span>
           <el-dropdown trigger="click" popper-class="user-menu">
             <button class="user-chip" type="button">
               <span class="user-chip__avatar">{{ initials }}</span>
-              <span class="user-chip__meta">
-                <span class="user-chip__name">{{ userStore.displayName }}</span>
-                <span class="pill" :class="roleTone">{{ userStore.roleName }}</span>
-              </span>
+              <span class="user-chip__name">{{ userStore.displayName }}</span>
               <el-icon class="user-chip__caret"><ArrowDown /></el-icon>
             </button>
             <template #dropdown>
@@ -234,7 +288,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
         </div>
       </header>
 
-      <main class="shell__content">
+      <main class="stage__content">
         <RouterView v-slot="{ Component }">
           <Transition name="page" mode="out-in">
             <component :is="Component" />
@@ -289,62 +343,86 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 <style scoped>
 .shell {
   display: flex;
-  min-height: 100vh;
+  gap: 12px;
+  height: 100vh;
+  padding: 18px 20px;
+  overflow: hidden;
 }
 
-/* ============ 侧栏 ============ */
-.shell__aside {
-  position: fixed;
-  inset: 0 auto 0 0;
-  z-index: 30;
+/* ============ 左侧极光导航卡 ============ */
+.rail {
+  position: relative;
   display: flex;
   flex-direction: column;
-  width: 244px;
-  padding: 22px 14px 18px;
-  background: var(--pine);
-  color: rgba(244, 241, 232, 0.72);
-  border-right: 1px solid rgba(0, 0, 0, 0.35);
+  flex-shrink: 0;
+  width: 218px;
+  padding: 20px 12px 14px;
+  color: rgba(226, 230, 250, 0.72);
+  background:
+    radial-gradient(120% 46% at 50% 100%, rgba(56, 189, 248, 0.22), transparent 66%),
+    radial-gradient(110% 40% at 50% 0%, rgba(139, 92, 246, 0.32), transparent 68%),
+    linear-gradient(178deg, #232a66 0%, #171c45 34%, #0f1433 70%, #0d1230 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 28px;
+  box-shadow: 0 36px 70px -34px rgba(15, 19, 48, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   transition: width 0.24s var(--ease-out), transform 0.24s var(--ease-out);
   overflow: hidden;
 }
 
-.shell__aside::before {
-  content: "";
+/* 星云纹理：星点 + 斜向极光带 */
+.rail__nebula {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background-image: linear-gradient(rgba(255, 255, 255, 0.028) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
-  background-size: 100% 44px, 44px 100%;
-  opacity: 0.55;
+  opacity: 0.9;
+  animation: nebula-breathe 9s ease-in-out infinite;
+  background-image:
+    radial-gradient(1.4px 1.4px at 24% 18%, rgba(255, 255, 255, 0.85), transparent),
+    radial-gradient(1.2px 1.2px at 72% 26%, rgba(255, 255, 255, 0.7), transparent),
+    radial-gradient(1.6px 1.6px at 38% 62%, rgba(190, 220, 255, 0.8), transparent),
+    radial-gradient(1.2px 1.2px at 82% 74%, rgba(255, 255, 255, 0.6), transparent),
+    radial-gradient(1.4px 1.4px at 56% 88%, rgba(196, 181, 253, 0.75), transparent),
+    radial-gradient(1.2px 1.2px at 16% 84%, rgba(255, 255, 255, 0.55), transparent),
+    radial-gradient(2px 2px at 66% 46%, rgba(255, 255, 255, 0.45), transparent),
+    linear-gradient(132deg, transparent 38%, rgba(129, 140, 248, 0.16) 47%, rgba(56, 189, 248, 0.12) 52%, transparent 62%);
 }
 
 .brand {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 2px 8px 20px;
-  color: #f7f3e9;
-  border-bottom: 1px solid rgba(244, 241, 232, 0.12);
+  gap: 11px;
+  padding: 4px 8px 18px;
+  color: #f4f6ff;
 }
 
 .brand:hover {
-  color: #f7f3e9;
+  color: #ffffff;
 }
 
 .brand__mark {
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
+  width: 40px;
+  height: 40px;
   flex-shrink: 0;
-  font-family: var(--font-serif);
-  font-size: 19px;
-  color: var(--pine);
-  background: var(--brass-soft);
-  border-radius: 4px;
-  box-shadow: inset 0 0 0 1px rgba(169, 130, 63, 0.45);
+  border-radius: 14px;
+  background: radial-gradient(circle at 30% 25%, rgba(125, 211, 252, 0.34), rgba(99, 102, 241, 0.24) 60%, rgba(139, 92, 246, 0.14));
+  box-shadow: 0 10px 22px -10px rgba(99, 102, 241, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  animation: brand-glow 5.6s ease-in-out infinite;
+}
+
+@keyframes brand-glow {
+  0%,
+  100% {
+    box-shadow: 0 10px 22px -10px rgba(99, 102, 241, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    filter: brightness(1);
+  }
+  50% {
+    box-shadow: 0 10px 26px -6px rgba(125, 150, 255, 1), 0 0 24px 2px rgba(139, 92, 246, 0.42),
+      inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    filter: brightness(1.08);
+  }
 }
 
 .brand__text {
@@ -358,19 +436,24 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 .brand__name {
   font-family: var(--font-serif);
   font-size: 18px;
+  font-weight: 800;
   letter-spacing: 0.12em;
+  background: linear-gradient(96deg, #ffffff 20%, #c7d2fe 70%, #a5b4fc 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 .brand__sub {
-  font-size: 9px;
-  letter-spacing: 0.22em;
-  color: rgba(244, 241, 232, 0.42);
+  font-size: 8.5px;
+  letter-spacing: 0.24em;
+  color: rgba(190, 200, 250, 0.5);
 }
 
 .nav {
   position: relative;
   flex: 1;
-  padding-top: 14px;
+  padding: 4px 2px 8px;
   overflow-y: auto;
   overflow-x: hidden;
 }
@@ -380,15 +463,15 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 }
 
 .nav__group {
-  margin: 14px 10px 7px;
-  font-size: 10.5px;
-  letter-spacing: 0.18em;
-  color: rgba(244, 241, 232, 0.32);
+  margin: 13px 12px 6px;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  color: rgba(186, 196, 250, 0.4);
   white-space: nowrap;
 }
 
 .nav__group:first-child {
-  margin-top: 2px;
+  margin-top: 4px;
 }
 
 .nav__link {
@@ -396,48 +479,69 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   display: flex;
   align-items: center;
   gap: 11px;
-  height: 38px;
-  padding: 0 10px;
-  margin-bottom: 2px;
-  border-radius: 4px;
-  color: rgba(244, 241, 232, 0.74);
-  font-size: 13.5px;
+  height: 42px;
+  padding: 0 13px;
+  margin-bottom: 4px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  color: rgba(214, 220, 250, 0.74);
+  font-size: 14px;
   white-space: nowrap;
-  transition: background-color 0.18s ease, color 0.18s ease;
+  transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease,
+    transform 0.2s var(--ease-out);
 }
 
 .nav__link:hover {
-  background: rgba(255, 255, 255, 0.06);
-  color: #f7f3e9;
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffffff;
+  transform: translateX(2px);
 }
 
 .nav__link--active {
-  background: rgba(169, 130, 63, 0.16);
-  color: #fbf6ea;
+  background: linear-gradient(96deg, #7c5cf6 0%, #6366f1 34%, #4f7df9 64%, #7c5cf6 100%);
+  background-size: 260% 100%;
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 14px 28px -10px rgba(99, 102, 241, 0.85), 0 0 0 4px rgba(99, 102, 241, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  animation: nav-flow 6.5s linear infinite;
+}
+
+@keyframes nav-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 260% 50%;
+  }
+}
+
+.nav__link--active::before {
+  content: "";
+  position: absolute;
+  left: -10px;
+  top: 50%;
+  width: 3px;
+  height: 24px;
+  border-radius: 3px;
+  transform: translateY(-50%);
+  background: linear-gradient(180deg, #7dd3fc, #a78bfa);
+  box-shadow: 0 0 12px 2px rgba(125, 211, 252, 0.85);
+}
+
+.nav__link--active:hover {
+  background: linear-gradient(96deg, #8a6dfa 0%, #7381f5 52%, #5e8dfb 100%);
 }
 
 .nav__link--active .nav__icon {
-  color: #d8b473;
-}
-
-.nav__tick {
-  position: absolute;
-  left: 0;
-  top: 9px;
-  bottom: 9px;
-  width: 2px;
-  border-radius: 2px;
-  background: transparent;
-}
-
-.nav__link--active .nav__tick {
-  background: var(--brass);
+  color: #ffffff;
 }
 
 .nav__icon {
-  font-size: 16px;
+  font-size: 17px;
   flex-shrink: 0;
-  color: rgba(244, 241, 232, 0.56);
+  color: rgba(196, 206, 252, 0.66);
 }
 
 .nav__label {
@@ -445,57 +549,146 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   text-overflow: ellipsis;
 }
 
-.aside__foot {
+.rail__foot {
   position: relative;
-  padding-top: 12px;
-  border-top: 1px solid rgba(244, 241, 232, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(210, 220, 255, 0.12);
 }
 
-.aside__meta {
+.rail__meta {
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 0 10px 10px;
+  padding: 0 10px;
   font-size: 10.5px;
-  letter-spacing: 0.08em;
-  color: rgba(244, 241, 232, 0.4);
+  letter-spacing: 0.06em;
+  color: rgba(190, 200, 250, 0.5);
   white-space: nowrap;
   overflow: hidden;
 }
 
-.aside__dot {
-  width: 5px;
-  height: 5px;
+.rail__dot {
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: #7fb59a;
-  box-shadow: 0 0 0 3px rgba(127, 181, 154, 0.14);
+  background: #5eead4;
   flex-shrink: 0;
+  animation: rail-dot-pulse 2.8s ease-out infinite;
 }
 
-.aside__toggle {
+@keyframes rail-dot-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(94, 234, 212, 0.6), 0 0 10px 1px rgba(94, 234, 212, 0.6);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(94, 234, 212, 0), 0 0 10px 1px rgba(94, 234, 212, 0.35);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(94, 234, 212, 0), 0 0 10px 1px rgba(94, 234, 212, 0.6);
+  }
+}
+
+@keyframes nebula-breathe {
+  0%,
+  100% {
+    opacity: 0.78;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.rail-user {
   display: flex;
   align-items: center;
   gap: 9px;
   width: 100%;
-  height: 32px;
+  padding: 8px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px;
+  background: linear-gradient(140deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.05));
+  color: #ffffff;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.rail-user:hover {
+  border-color: rgba(255, 255, 255, 0.26);
+  background: linear-gradient(140deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.08));
+}
+
+.rail-user__avatar {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  font-family: var(--font-serif);
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffffff;
+  background: linear-gradient(140deg, #60a5fa 0%, #818cf8 52%, #c084fc 100%);
+  box-shadow: 0 8px 16px -6px rgba(99, 102, 241, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.rail-user__meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  gap: 1px;
+  flex: 1;
+}
+
+.rail-user__name {
+  max-width: 100%;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rail-user__role {
+  font-size: 10.5px;
+  color: rgba(196, 206, 252, 0.6);
+  white-space: nowrap;
+}
+
+.rail-user__caret {
+  font-size: 11px;
+  color: rgba(196, 206, 252, 0.6);
+}
+
+.rail__toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 30px;
   padding: 0 10px;
   border: 0;
-  border-radius: 4px;
+  border-radius: 10px;
   background: transparent;
-  color: rgba(244, 241, 232, 0.5);
+  color: rgba(196, 206, 252, 0.52);
   font-size: 12px;
   cursor: pointer;
   white-space: nowrap;
 }
 
-.aside__toggle:hover {
-  background: rgba(255, 255, 255, 0.05);
-  color: #f7f3e9;
+.rail__toggle:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffffff;
 }
 
 /* 收起态 */
-.shell--collapsed .shell__aside {
-  width: 76px;
+.shell--collapsed .rail {
+  width: 80px;
   padding-inline: 12px;
 }
 
@@ -507,8 +700,10 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 .shell--collapsed .brand__text,
 .shell--collapsed .nav__group,
 .shell--collapsed .nav__label,
-.shell--collapsed .aside__meta,
-.shell--collapsed .aside__toggle span {
+.shell--collapsed .rail__meta,
+.shell--collapsed .rail__toggle span,
+.shell--collapsed .rail-user__meta,
+.shell--collapsed .rail-user__caret {
   display: none;
 }
 
@@ -517,69 +712,224 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   padding: 0;
 }
 
-.shell--collapsed .nav__link--active .nav__tick {
-  left: -12px;
+.shell--collapsed .nav__link--active::before {
+  display: none;
 }
 
-/* ============ 主区域 ============ */
-.shell__main {
-  flex: 1;
-  min-width: 0;
-  margin-left: 244px;
+.shell--collapsed .rail-user {
+  justify-content: center;
+  padding: 8px 0;
+}
+
+.shell--collapsed .rail__toggle {
+  justify-content: center;
+  padding: 0;
+}
+
+/* ============ 右侧玻璃主窗口 ============ */
+.stage {
+  position: relative;
   display: flex;
   flex-direction: column;
-  transition: margin-left 0.24s var(--ease-out);
+  flex: 1;
+  min-width: 0;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 28px;
+  background: linear-gradient(168deg, rgba(255, 255, 255, 0.58) 0%, rgba(255, 255, 255, 0.36) 46%, rgba(246, 247, 255, 0.44) 100%);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3);
+  backdrop-filter: blur(24px) saturate(1.3);
+  box-shadow: 0 40px 90px -46px rgba(38, 44, 110, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  overflow: hidden;
 }
 
-.shell--collapsed .shell__main {
-  margin-left: 76px;
+/* 主窗口内的环境极光：三团柔光缓慢漂移、呼吸（仅 transform/opacity，位于内容下层） */
+.stage__aura {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.stage__blob {
+  position: absolute;
+  display: block;
+  border-radius: 50%;
+  filter: blur(46px);
+  opacity: 0.55;
+  will-change: transform, opacity;
+}
+
+.stage__blob--a {
+  top: -16%;
+  right: -8%;
+  width: 46%;
+  height: 58%;
+  background: radial-gradient(circle at 40% 40%, rgba(167, 139, 250, 0.55), rgba(139, 92, 246, 0.16) 58%, transparent 72%);
+  animation: aura-float-a 26s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate;
+}
+
+.stage__blob--b {
+  left: -10%;
+  bottom: -22%;
+  width: 44%;
+  height: 56%;
+  background: radial-gradient(circle at 50% 50%, rgba(56, 210, 238, 0.46), rgba(59, 130, 246, 0.14) 58%, transparent 72%);
+  animation: aura-float-b 32s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate;
+  opacity: 0.46;
+}
+
+.stage__blob--c {
+  right: 8%;
+  bottom: -18%;
+  width: 34%;
+  height: 44%;
+  background: radial-gradient(circle at 50% 50%, rgba(244, 114, 182, 0.4), rgba(192, 132, 252, 0.16) 58%, transparent 74%);
+  animation: aura-float-c 22s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate;
+  opacity: 0.42;
+}
+
+@keyframes aura-float-a {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.5;
+  }
+  100% {
+    transform: translate3d(-6%, 7%, 0) scale(1.12);
+    opacity: 0.72;
+  }
+}
+
+@keyframes aura-float-b {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1.04);
+    opacity: 0.42;
+  }
+  100% {
+    transform: translate3d(8%, -6%, 0) scale(0.94);
+    opacity: 0.62;
+  }
+}
+
+@keyframes aura-float-c {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.96);
+    opacity: 0.36;
+  }
+  100% {
+    transform: translate3d(-7%, -5%, 0) scale(1.1);
+    opacity: 0.6;
+  }
 }
 
 .topbar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
-  height: 64px;
-  padding: 0 26px 0 20px;
-  background: rgba(244, 241, 232, 0.88);
-  backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--hairline);
+  gap: 18px;
+  flex-shrink: 0;
+  height: 76px;
+  padding: 0 28px 0 22px;
 }
 
 .topbar__left,
 .topbar__right {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   min-width: 0;
 }
 
 .topbar__icon-btn {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--ink-3);
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--ink-2);
+  font-size: 16px;
   cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .topbar__icon-btn:hover {
-  border-color: var(--hairline);
-  color: var(--ink);
-  background: var(--surface);
+  background: #ffffff;
+  color: var(--jade);
+  box-shadow: 0 8px 18px -10px rgba(91, 108, 245, 0.55);
+}
+
+.topbar__menu-btn {
+  display: none;
+}
+
+.topbar__bell-dot {
+  position: absolute;
+  top: 8px;
+  right: 9px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f43f5e;
+  border: 1.5px solid #ffffff;
+}
+
+.search-pill {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 330px;
+  height: 42px;
+  padding: 0 10px 0 16px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.6);
+  color: var(--ink-4);
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: inset 0 1px 2px rgba(60, 70, 140, 0.06), 0 8px 20px -18px rgba(40, 46, 110, 0.4);
+  transition: background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.search-pill:hover {
+  background: rgba(255, 255, 255, 0.86);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12), inset 0 1px 2px rgba(60, 70, 140, 0.06);
+  color: var(--ink-3);
+}
+
+.search-pill .el-icon {
+  font-size: 15px;
+}
+
+.search-pill span {
+  flex: 1;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-pill kbd {
+  padding: 2px 7px;
+  border: 1px solid rgba(120, 128, 200, 0.18);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.72);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  color: var(--ink-4);
 }
 
 .crumbs {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 7px;
+  padding-left: 6px;
   font-size: 12.5px;
   white-space: nowrap;
   overflow: hidden;
@@ -590,96 +940,57 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 }
 
 .crumbs__sep {
-  color: var(--hairline-strong);
+  color: rgba(166, 172, 200, 0.6);
 }
 
 .crumbs__leaf {
   color: var(--ink-2);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .topbar__date {
   font-size: 12px;
-  color: var(--ink-4);
+  color: var(--ink-3);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-}
-
-.search-trigger {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 8px 0 10px;
-  border: 1px solid var(--hairline);
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--ink-4);
-  font-size: 12.5px;
-  cursor: pointer;
-  min-width: 208px;
-}
-
-.search-trigger:hover {
-  border-color: var(--hairline-strong);
-  color: var(--ink-3);
-}
-
-.search-trigger kbd {
-  margin-left: auto;
-  padding: 1px 5px;
-  border: 1px solid var(--hairline);
-  border-radius: 3px;
-  background: var(--paper-warm);
-  font-family: var(--font-sans);
-  font-size: 10px;
-  color: var(--ink-4);
-}
-
-.topbar__divider {
-  width: 1px;
-  height: 22px;
-  background: var(--hairline);
 }
 
 .user-chip {
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 3px 6px 3px 3px;
+  height: 42px;
+  padding: 0 10px 0 5px;
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: 999px;
   background: transparent;
   cursor: pointer;
   color: var(--ink);
+  transition: background-color 0.18s ease, border-color 0.18s ease;
 }
 
 .user-chip:hover {
-  border-color: var(--hairline);
-  background: var(--surface);
+  border-color: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.62);
 }
 
 .user-chip__avatar {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 4px;
-  background: var(--jade);
-  color: #f7f3e9;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: linear-gradient(140deg, #60a5fa 0%, #818cf8 52%, #c084fc 100%);
+  color: #ffffff;
   font-family: var(--font-serif);
   font-size: 14px;
-}
-
-.user-chip__meta {
-  display: flex;
-  align-items: center;
-  gap: 7px;
+  font-weight: 700;
+  box-shadow: 0 8px 16px -6px rgba(99, 102, 241, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 
 .user-chip__name {
-  font-size: 12.5px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 600;
   max-width: 96px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -691,33 +1002,55 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   color: var(--ink-4);
 }
 
-.shell__content {
+.stage__content {
+  position: relative;
+  z-index: 1;
   flex: 1;
-  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 6px 0 26px;
+  scrollbar-gutter: stable;
+}
+
+.stage__content::-webkit-scrollbar {
+  width: 8px;
+}
+
+.stage__content::-webkit-scrollbar-thumb {
+  background: rgba(120, 128, 200, 0.32);
+  border: 2px solid transparent;
+  background-clip: content-box;
+  border-radius: 8px;
 }
 
 .shell__scrim {
   position: fixed;
   inset: 0;
   z-index: 25;
-  background: rgba(19, 42, 34, 0.42);
-  backdrop-filter: blur(1px);
+  background: rgba(20, 26, 56, 0.45);
+  backdrop-filter: blur(2px);
 }
 
-/* ============ 页面切换 ============ */
-.page-enter-active,
+/* ============ 页面切换（景深回焦 + 轻微上浮） ============ */
+.page-enter-active {
+  transition: opacity 0.34s var(--ease-out), transform 0.34s var(--ease-out), filter 0.34s var(--ease-out);
+}
+
 .page-leave-active {
-  transition: opacity 0.18s ease, transform 0.18s ease;
+  transition: opacity 0.16s ease, transform 0.16s ease, filter 0.16s ease;
 }
 
 .page-enter-from {
   opacity: 0;
-  transform: translateY(6px);
+  transform: translate3d(0, 12px, 0) scale(0.992);
+  filter: blur(8px);
 }
 
 .page-leave-to {
   opacity: 0;
-  transform: translateY(-3px);
+  transform: translate3d(0, -6px, 0) scale(0.996);
+  filter: blur(4px);
 }
 
 /* ============ 命令面板 ============ */
@@ -747,7 +1080,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 .command__input kbd {
   padding: 1px 6px;
   border: 1px solid var(--hairline);
-  border-radius: 3px;
+  border-radius: 6px;
   font-size: 10px;
   color: var(--ink-4);
   background: var(--paper-warm);
@@ -767,7 +1100,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   gap: 11px;
   height: 42px;
   padding: 0 10px;
-  border-radius: 5px;
+  border-radius: 10px;
   cursor: pointer;
   color: var(--ink-2);
   font-size: 13.5px;
@@ -801,37 +1134,50 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 }
 
 /* ============ 响应式 ============ */
-@media (max-width: 1100px) {
-  .topbar__date {
+@media (max-width: 1220px) {
+  .topbar__date,
+  .crumbs {
     display: none;
   }
 
-  .search-trigger {
-    min-width: 0;
-    width: 34px;
-    padding: 0;
-    justify-content: center;
+  .search-pill {
+    width: 260px;
+  }
+}
+
+@media (max-width: 1000px) {
+  .topbar__menu-btn {
+    display: grid;
   }
 
-  .search-trigger span,
-  .search-trigger kbd {
-    display: none;
+  .search-pill {
+    width: 210px;
   }
 }
 
 @media (max-width: 900px) {
-  .shell__aside {
-    transform: translateX(-100%);
-    width: 244px;
-    box-shadow: 24px 0 60px -40px rgba(0, 0, 0, 0.8);
+  .shell {
+    padding: 12px;
   }
 
-  .shell--mobile-open .shell__aside {
+  .rail {
+    position: fixed;
+    top: 12px;
+    bottom: 12px;
+    left: 12px;
+    z-index: 30;
+    width: 218px;
+    transform: translateX(calc(-100% - 24px));
+    box-shadow: 24px 0 60px -40px rgba(16, 21, 46, 0.8);
+  }
+
+  .shell--mobile-open .rail {
     transform: translateX(0);
   }
 
-  .shell--collapsed .shell__aside {
-    width: 244px;
+  .shell--collapsed .rail {
+    width: 218px;
+    padding-inline: 12px;
   }
 
   .shell--collapsed .brand {
@@ -842,8 +1188,10 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   .shell--collapsed .brand__text,
   .shell--collapsed .nav__group,
   .shell--collapsed .nav__label,
-  .shell--collapsed .aside__meta,
-  .shell--collapsed .aside__toggle span {
+  .shell--collapsed .rail__meta,
+  .shell--collapsed .rail__toggle span,
+  .shell--collapsed .rail-user__meta,
+  .shell--collapsed .rail-user__caret {
     display: initial;
   }
 
@@ -853,19 +1201,24 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 
   .shell--collapsed .nav__link {
     justify-content: flex-start;
-    padding: 0 10px;
+    padding: 0 13px;
   }
 
-  .shell__main,
-  .shell--collapsed .shell__main {
-    margin-left: 0;
+  .shell--collapsed .rail-user {
+    justify-content: flex-start;
+    padding: 8px 9px;
   }
 
   .topbar {
-    padding: 0 14px;
+    padding: 0 16px;
+    height: 66px;
   }
 
-  .user-chip__meta {
+  .search-pill {
+    width: 180px;
+  }
+
+  .user-chip__name {
     display: none;
   }
 }
@@ -880,7 +1233,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   padding: 18px 18px 12px;
 }
 
-.user-menu .el-dropdown-menu__item {
+.user-menu .el-dropdown-menu__item,
+.rail-user-menu .el-dropdown-menu__item {
   min-width: 168px;
 }
 </style>

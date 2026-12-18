@@ -2,8 +2,9 @@
 // 专业管理：专业目录查询、在册规模与学业指标统计、新增、编辑、删除
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
-import { Files, Plus, Refresh, Search } from '@element-plus/icons-vue'
+import { Files, Medal, Plus, Refresh, Search, Star, Ticket, UserFilled } from '@element-plus/icons-vue'
 import { dashboardApi, majorApi } from '@/api'
+import { useCountUp } from '@/composables/useCountUp'
 import type { DashboardInsights, Major, MajorStats } from '@/types'
 
 const loading = ref(false)
@@ -107,11 +108,40 @@ const weightedPassRate = computed(() => {
   return sum / gradedWeight.value
 })
 
+/* 极光动效 · KPI 数字滚动计数（单位保留在相邻 span） */
+const majorCountText = useCountUp(
+  () => (majorCountReady.value ? majorCount.value : null),
+  { decimals: 0, delay: 120, duration: 1100 },
+)
+const totalStudentsText = useCountUp(
+  () => (statsReady.value ? totalStudents.value : null),
+  { decimals: 0, delay: 180, duration: 1100 },
+)
+const averageSizeText = useCountUp(
+  () =>
+    statsReady.value && majorCount.value > 0 ? averageSize.value : null,
+  { decimals: 1, delay: 240, duration: 1100 },
+)
+const weightedAvgText = useCountUp(
+  () =>
+    statsReady.value && gradedMajorStats.value.length > 0
+      ? weightedAverageScore.value
+      : null,
+  { decimals: 1, delay: 300, duration: 1100 },
+)
+const passRateKpiText = useCountUp(
+  () =>
+    statsReady.value && gradedMajorStats.value.length > 0
+      ? weightedPassRate.value
+      : null,
+  { decimals: 1, delay: 360, duration: 1100 },
+)
+
 const statsNote = computed(() => {
-  if (statsLoading.value) return '正在汇总学业统计'
+  if (statsLoading.value) return '正在汇总统计'
   if (!statsReady.value) return '统计暂不可用'
   if (gradedMajorStats.value.length === 0) return '暂无已出分专业'
-  return '仅计已出分专业 · 按在册人数加权'
+  return '仅计已出分专业'
 })
 
 const statsAlertText = computed(() =>
@@ -322,7 +352,7 @@ onMounted(() => {
 
 <template>
   <div class="app-page">
-    <header class="page-head">
+    <header class="page-head rise-in" style="--rise-delay: 40ms">
       <div class="page-head__main">
         <span class="eyebrow-line">学籍档案 · 专业</span>
         <h1 class="page-head__title">专业目录</h1>
@@ -335,46 +365,61 @@ onMounted(() => {
       </div>
     </header>
 
-    <section class="metric-strip reveal" style="--cols: 5">
-      <div class="metric">
-        <div class="metric__label">专业总数</div>
-        <div class="metric__value num">
-          {{ majorCountReady ? majorCount : '—'
-          }}<span v-if="majorCountReady" class="metric__unit">个</span>
+    <section class="metric-strip rise-in stagger" style="--cols: 5">
+      <div class="metric metric--rich hover-lift">
+        <span class="metric__icon is-violet"><el-icon><Files /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">专业总数</span></div>
+          <div class="metric__value num">
+            {{ majorCountText
+            }}<span v-if="majorCountReady" class="metric__unit">个</span>
+          </div>
+          <div class="metric__note">归属与培养计划</div>
         </div>
-        <div class="metric__note">覆盖学生归属与培养计划</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">在册学生</div>
-        <div class="metric__value num">
-          {{ statsReady ? totalStudents : '—'
-          }}<span v-if="statsReady" class="metric__unit">人</span>
+      <div class="metric metric--rich hover-lift">
+        <span class="metric__icon is-cyan"><el-icon><UserFilled /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">在册学生</span></div>
+          <div class="metric__value num">
+            {{ totalStudentsText
+            }}<span v-if="statsReady" class="metric__unit">人</span>
+          </div>
+          <div class="metric__note">按专业归属汇总</div>
         </div>
-        <div class="metric__note">按专业归属汇总，来自学业洞察</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">平均规模</div>
-        <div class="metric__value num">
-          {{ statsReady && majorCount > 0 ? averageSize.toFixed(1) : '—'
-          }}<span v-if="statsReady && majorCount > 0" class="metric__unit">人 / 专业</span>
+      <div class="metric metric--rich hover-lift">
+        <span class="metric__icon is-amber"><el-icon><Ticket /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">平均规模</span></div>
+          <div class="metric__value num">
+            {{ averageSizeText
+            }}<span v-if="statsReady && majorCount > 0" class="metric__unit">人/专业</span>
+          </div>
+          <div class="metric__note">各专业人数均值</div>
         </div>
-        <div class="metric__note">各专业在册人数的算术平均</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">全校平均分</div>
-        <div class="metric__value num">
-          {{ statsReady && gradedMajorStats.length > 0 ? weightedAverageScore.toFixed(1) : '—'
-          }}<span v-if="statsReady && gradedMajorStats.length > 0" class="metric__unit">分</span>
+      <div class="metric metric--rich hover-lift">
+        <span class="metric__icon is-mint"><el-icon><Medal /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">全校平均分</span></div>
+          <div class="metric__value num">
+            {{ weightedAvgText
+            }}<span v-if="statsReady && gradedMajorStats.length > 0" class="metric__unit">分</span>
+          </div>
+          <div class="metric__note">{{ statsNote }}</div>
         </div>
-        <div class="metric__note">{{ statsNote }}</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">平均及格率</div>
-        <div class="metric__value num">
-          {{ statsReady && gradedMajorStats.length > 0 ? weightedPassRate.toFixed(1) : '—'
-          }}<span v-if="statsReady && gradedMajorStats.length > 0" class="metric__unit">%</span>
+      <div class="metric metric--rich hover-lift">
+        <span class="metric__icon is-pink"><el-icon><Star /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">平均及格率</span></div>
+          <div class="metric__value num">
+            {{ passRateKpiText
+            }}<span v-if="statsReady && gradedMajorStats.length > 0" class="metric__unit">%</span>
+          </div>
+          <div class="metric__note">按在册人数加权</div>
         </div>
-        <div class="metric__note">按在册人数加权 · 以已出分成绩计</div>
       </div>
     </section>
 
@@ -396,22 +441,27 @@ onMounted(() => {
       </template>
     </el-alert>
 
-    <div class="filter-bar reveal reveal-1">
-      <el-input
-        v-model="query.keyword"
-        placeholder="搜索专业编号或名称"
-        clearable
-        :prefix-icon="Search"
-        @keyup.enter="handleSearch"
-        @clear="handleSearch"
-      />
-      <el-button type="primary" :icon="Search" @click="handleSearch">查询</el-button>
-      <el-button :icon="Refresh" @click="handleReset">重置</el-button>
+    <div class="filter-bar rise-in" style="--rise-delay: 110ms">
+      <div class="filter-field filter-field--grow">
+        <span class="filter-field__label">关键词</span>
+        <el-input
+          v-model="query.keyword"
+          placeholder="搜索专业编号或名称"
+          clearable
+          :prefix-icon="Search"
+          @keyup.enter="handleSearch"
+          @clear="handleSearch"
+        />
+      </div>
+      <div class="filter-bar__actions">
+        <el-button type="primary" :icon="Search" @click="handleSearch">搜索</el-button>
+        <el-button :icon="Refresh" @click="handleReset">重置</el-button>
+      </div>
       <span class="filter-spacer" />
       <span class="text-soft num filter-count">共 {{ total }} 条</span>
     </div>
 
-    <section class="panel panel--flush reveal reveal-2">
+    <section class="panel panel--flush rise-in" style="--rise-delay: 160ms">
       <div class="panel__head">
         <div class="panel__titles">
           <h2 class="panel__title">专业档案</h2>
@@ -451,13 +501,22 @@ onMounted(() => {
       </div>
 
       <template v-else>
-        <el-table v-loading="loading" :data="list" row-key="majorId" style="width: 100%">
+        <el-table v-loading="loading" :data="list" row-key="majorId" class="major-table" style="width: 100%">
           <el-table-column label="专业编号" width="150">
             <template #default="{ row }">
               <span class="num cell-code">{{ row.majorId }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="majorName" label="专业名称" min-width="220" />
+          <el-table-column label="专业名称" min-width="220">
+            <template #default="{ row }">
+              <div class="major-cell">
+                <span class="major-cell__chip" aria-hidden="true">
+                  <el-icon><Files /></el-icon>
+                </span>
+                <span class="major-cell__name">{{ row.majorName }}</span>
+              </div>
+            </template>
+          </el-table-column>
           <el-table-column label="在册规模" min-width="240">
             <template #default="{ row }">
               <div v-if="statsReady" class="scale-cell">
@@ -468,7 +527,7 @@ onMounted(() => {
                 </div>
                 <div class="score-bar" aria-hidden="true">
                   <div
-                    class="score-bar__fill"
+                    class="score-bar__fill bar-grow"
                     :class="{ 'score-bar__fill--muted': studentCountOf(row.majorId) === 0 }"
                     :style="{ width: barWidthOf(row.majorId) }"
                   />
@@ -498,7 +557,7 @@ onMounted(() => {
                   :aria-label="`及格率 ${passRateText(row.majorId)}`"
                 >
                   <div
-                    class="score-bar__fill"
+                    class="score-bar__fill bar-grow"
                     :class="passBarTone(row.majorId)"
                     :style="{ width: passBarWidth(row.majorId) }"
                   />
@@ -509,8 +568,10 @@ onMounted(() => {
           </el-table-column>
           <el-table-column label="操作" width="150" align="right" header-align="right" fixed="right">
             <template #default="{ row }">
-              <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
-              <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
+              <div class="row-actions">
+                <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+                <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
+              </div>
             </template>
           </el-table-column>
         </el-table>
@@ -584,8 +645,62 @@ onMounted(() => {
 </template>
 
 <style scoped>
+/* ---------- 筛选栏 ---------- */
 .filter-count {
   font-size: 12px;
+}
+
+.filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 150px;
+}
+
+.filter-field--grow {
+  flex: 1 1 260px;
+}
+
+.filter-field__label {
+  padding-left: 2px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+}
+
+.filter-field :deep(.el-input) {
+  width: 100%;
+}
+
+.filter-bar__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: 4px;
+}
+
+/* ---------- 富指标卡（五列收紧，避免数值折行 / note 被裁切） ---------- */
+.metric--rich {
+  gap: 12px;
+  padding: 16px 16px;
+}
+
+.metric--rich .metric__icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  font-size: 20px;
+}
+
+.metric--rich .metric__value {
+  font-size: 28px;
+  white-space: nowrap;
+}
+
+.metric__note {
+  overflow: visible;
+  white-space: normal;
+  line-height: 1.5;
 }
 
 .panel-note {
@@ -614,9 +729,133 @@ onMounted(() => {
   padding: 22px;
 }
 
+/* ---------- 极光动效：图标 / 行入场 / 生长条 / 目录徽标 ---------- */
+.metric--rich .metric__icon {
+  transition: transform 200ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .metric--rich:hover .metric__icon {
+    transform: scale(1.08);
+  }
+}
+
+@keyframes aurora-row-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.major-table :deep(.el-table__row) {
+  animation: aurora-row-enter 0.36s var(--ease-out) both;
+}
+
+.major-table :deep(.el-table__row:nth-child(1)) {
+  animation-delay: 0ms;
+}
+
+.major-table :deep(.el-table__row:nth-child(2)) {
+  animation-delay: 30ms;
+}
+
+.major-table :deep(.el-table__row:nth-child(3)) {
+  animation-delay: 60ms;
+}
+
+.major-table :deep(.el-table__row:nth-child(4)) {
+  animation-delay: 90ms;
+}
+
+.major-table :deep(.el-table__row:nth-child(5)) {
+  animation-delay: 120ms;
+}
+
+.major-table :deep(.el-table__row:nth-child(6)) {
+  animation-delay: 150ms;
+}
+
+.major-table :deep(.el-table__row:nth-child(7)) {
+  animation-delay: 180ms;
+}
+
+.major-table :deep(.el-table__row:nth-child(8)) {
+  animation-delay: 210ms;
+}
+
+.major-table :deep(.el-table__row:nth-child(9)) {
+  animation-delay: 240ms;
+}
+
+.major-table :deep(.el-table__row:nth-child(10)) {
+  animation-delay: 270ms;
+}
+
+.major-cell__chip {
+  transition: transform 200ms var(--ease-out), box-shadow 200ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .major-cell:hover .major-cell__chip {
+    transform: scale(1.08);
+  }
+}
+
+@keyframes aurora-bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.bar-grow {
+  transform-origin: left center;
+  animation: aurora-bar-grow 0.6s var(--ease-out) both;
+}
+
+/* ---------- 专业表格 ---------- */
+.major-table :deep(td.el-table__cell) {
+  padding: 13px 0;
+}
+
 .cell-code {
   letter-spacing: 0.06em;
   color: var(--ink-2);
+}
+
+.major-cell {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.major-cell__chip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  color: #ffffff;
+  font-size: 17px;
+  background: var(--grad-violet);
+  box-shadow: 0 10px 18px -10px rgba(139, 92, 246, 0.7),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.major-cell__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .cell-unit {
@@ -639,7 +878,7 @@ onMounted(() => {
 .scale-cell__value {
   font-family: var(--font-serif);
   font-size: 17px;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.1;
   color: var(--ink);
 }
@@ -665,7 +904,7 @@ onMounted(() => {
 .avg-cell__value {
   font-family: var(--font-serif);
   font-size: 17px;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.2;
   color: var(--ink);
 }
@@ -698,6 +937,32 @@ onMounted(() => {
 
 .score-bar--thin {
   height: 4px;
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px 12px;
+}
+
+.row-actions :deep(.el-button) {
+  margin-left: 0;
+  font-weight: 600;
+}
+
+.row-actions :deep(.el-button--primary) {
+  background-image: var(--grad-primary);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.row-actions :deep(.el-button--primary:hover) {
+  background-image: var(--grad-primary-hover);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 .dialog-lead {

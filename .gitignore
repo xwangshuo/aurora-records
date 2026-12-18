@@ -13,3 +13,6 @@
 *.suo
 .DS_Store
 Thumbs.db
+
+# 本地启动日志
+logs/

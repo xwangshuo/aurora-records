@@ -2,9 +2,10 @@
 // 周课表：学生看已选课程，教师与管理员看全校排课；按星期与节次绘制时间网格，重叠时段自动分栏
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Refresh } from '@element-plus/icons-vue'
+import { AlarmClock, Medal, Notebook, Refresh } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
 import { scheduleApi } from '@/api'
+import { useCountUp } from '@/composables/useCountUp'
 import type { TimetableSlot } from '@/types'
 
 const router = useRouter()
@@ -43,11 +44,13 @@ interface PlacedSlot {
   slot: TimetableSlot
   lane: number
   lanes: number
+  enterDelay: number
 }
 
-/** 按天分栏：同一时间重叠的课程并排显示，互不遮挡 */
+/** 按天分栏：同一时间重叠的课程并排显示，互不遮挡；全局序号用于课表块错峰入场 */
 const dayLayouts = computed<Record<number, PlacedSlot[]>>(() => {
   const result: Record<number, PlacedSlot[]> = {}
+  let globalIndex = 0
   for (const day of DAYS) {
     const list = slots.value
       .filter((slot) => slot.weekday === day)
@@ -65,10 +68,14 @@ const dayLayouts = computed<Record<number, PlacedSlot[]>>(() => {
       while (active.some((item) => item.lane === lane)) lane += 1
       active.push({ lane, end: slot.endSection })
       laneCount = Math.max(laneCount, lane + 1)
-      placed.push({ slot, lane, lanes: 1 })
+      placed.push({ slot, lane, lanes: 1, enterDelay: 0 })
     }
 
-    result[day] = placed.map((item) => ({ ...item, lanes: laneCount }))
+    result[day] = placed.map((item) => {
+      const enterDelay = Math.min(globalIndex * 20, 880)
+      globalIndex += 1
+      return { ...item, lanes: laneCount, enterDelay }
+    })
   }
   return result
 })
@@ -80,6 +87,11 @@ const courseCount = computed(
 const weeklySections = computed(() =>
   slots.value.reduce((sum, slot) => sum + slot.endSection - slot.startSection + 1, 0),
 )
+
+/* 极光动效 · KPI 数字滚动：无排课时显示占位符 */
+const courseCountText = useCountUp(() => (slots.value.length ? courseCount.value : null))
+const slotCountText = useCountUp(() => (slots.value.length ? slots.value.length : null))
+const weeklySectionText = useCountUp(() => (slots.value.length ? weeklySections.value : null))
 
 const roleLabel = computed(() => {
   if (user.isAdmin) return '管理员视角 · 全校排课'
@@ -105,19 +117,49 @@ function hashCode(value: string): number {
   return hash
 }
 
-/** 每门课程一个稳定的色相，卡片背景/边线/文字同源 */
+/** 每门课程轮换一套柔和极光渐变色：紫 / 蓝 / 粉 / 青 / 薄荷，背景、边线、文字同源 */
+const palettes = [
+  {
+    bg: 'linear-gradient(135deg, #f0ebff 0%, #e6e1ff 100%)',
+    left: '#8b7cff',
+    text: '#3c3470',
+  },
+  {
+    bg: 'linear-gradient(135deg, #e8efff 0%, #e0ebff 100%)',
+    left: '#5b8bf5',
+    text: '#2b3f6e',
+  },
+  {
+    bg: 'linear-gradient(135deg, #fdeef6 0%, #fbe7f1 100%)',
+    left: '#f472b6',
+    text: '#7a2f56',
+  },
+  {
+    bg: 'linear-gradient(135deg, #e7f7fa 0%, #e0f2f8 100%)',
+    left: '#22b8cf',
+    text: '#1f5f6e',
+  },
+  {
+    bg: 'linear-gradient(135deg, #eaf7f1 0%, #e3f4ee 100%)',
+    left: '#10b9a3',
+    text: '#1f6154',
+  },
+]
+
+/** 每门课程一个稳定配色，卡片背景/边线/文字同源 */
 function blockStyle(item: PlacedSlot): Record<string, string> {
-  const { slot, lane, lanes } = item
+  const { slot, lane, lanes, enterDelay } = item
   const width = 100 / lanes
-  const hue = hashCode(slot.courseId)
+  const palette = palettes[hashCode(slot.courseId) % palettes.length]
   return {
     top: `${(slot.startSection - 1) * ROW_HEIGHT + 4}px`,
     height: `${(slot.endSection - slot.startSection + 1) * ROW_HEIGHT - 8}px`,
     left: `calc(${lane * width}% + 4px)`,
     width: `calc(${width}% - 8px)`,
-    background: `hsl(${hue} 44% 94%)`,
-    borderLeftColor: `hsl(${hue} 30% 58%)`,
-    color: `hsl(${hue} 26% 26%)`,
+    background: palette.bg,
+    borderLeftColor: palette.left,
+    color: palette.text,
+    animationDelay: `${enterDelay}ms`,
   }
 }
 
@@ -146,7 +188,7 @@ onMounted(load)
 
 <template>
   <div class="app-page">
-    <header class="page-head">
+    <header class="page-head rise-in">
       <div class="page-head__main">
         <span class="eyebrow-line">培养与选课 · 课程表</span>
         <h1 class="page-head__title">每周课表</h1>
@@ -159,33 +201,42 @@ onMounted(load)
     </header>
 
     <section class="metric-strip reveal" style="--cols: 3">
-      <div class="metric">
-        <div class="metric__label">课程门数</div>
-        <div class="metric__value num">
-          {{ slots.length ? courseCount : '—'
-          }}<span v-if="slots.length" class="metric__unit">门</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-violet"><el-icon><Notebook /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">课程门数</span></div>
+          <div class="metric__value num">
+            {{ courseCountText
+            }}<span v-if="slots.length" class="metric__unit">门</span>
+          </div>
+          <div class="metric__note">本周课表中出现的不同课程</div>
         </div>
-        <div class="metric__note">本周课表中出现的不同课程</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">上课时段</div>
-        <div class="metric__value num">
-          {{ slots.length ? slots.length : '—'
-          }}<span v-if="slots.length" class="metric__unit">段</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-cyan"><el-icon><AlarmClock /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">上课时段</span></div>
+          <div class="metric__value num">
+            {{ slotCountText
+            }}<span v-if="slots.length" class="metric__unit">段</span>
+          </div>
+          <div class="metric__note">每段包含星期、节次与教室</div>
         </div>
-        <div class="metric__note">每段包含星期、节次与教室</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">周课时</div>
-        <div class="metric__value num">
-          {{ slots.length ? weeklySections : '—'
-          }}<span v-if="slots.length" class="metric__unit">节</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-mint"><el-icon><Medal /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">周课时</span></div>
+          <div class="metric__value num">
+            {{ weeklySectionText
+            }}<span v-if="slots.length" class="metric__unit">节</span>
+          </div>
+          <div class="metric__note">按每段跨越的节次数合计</div>
         </div>
-        <div class="metric__note">按每段跨越的节次数合计</div>
       </div>
     </section>
 
-    <section class="panel panel--flush">
+    <section class="panel panel--flush reveal reveal-1">
       <div class="panel__head">
         <div class="panel__titles">
           <div class="panel__title">周一至周日</div>
@@ -216,7 +267,7 @@ onMounted(load)
               <div
                 v-for="(label, index) in DAY_LABELS"
                 :key="label"
-                :class="['tt-head__day', { 'is-today': DAYS[index] === today }]"
+                :class="['tt-head__day', { 'is-today breathe-glow': DAYS[index] === today }]"
               >
                 {{ label }}
                 <span v-if="DAYS[index] === today" class="tt-head__now">今日</span>
@@ -368,23 +419,37 @@ onMounted(load)
   background-color: var(--jade-wash);
 }
 
+/* 课表块错峰入场：仅首屏一次，结束后交还 hover 位移 */
+@keyframes tt-block-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .tt-block {
   position: absolute;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 7px 8px;
+  padding: 7px 9px;
   overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.72);
   border-left: 3px solid var(--ink-3);
-  border-radius: 6px;
-  box-shadow: 0 1px 0 rgb(28 35 31 / 4%);
+  border-radius: 10px;
+  box-shadow: 0 2px 8px -2px rgb(40 46 110 / 12%), inset 0 1px 0 rgba(255, 255, 255, 0.6);
   cursor: default;
+  animation: tt-block-in 0.4s var(--ease-out) backwards;
   transition: box-shadow 160ms ease, transform 160ms ease;
 }
 
 .tt-block:hover {
   z-index: 2;
-  box-shadow: 0 8px 20px rgb(28 35 31 / 14%);
+  box-shadow: 0 10px 24px -6px rgb(40 46 110 / 22%);
   transform: translateY(-1px);
 }
 

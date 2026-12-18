@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Document, Download, Printer } from '@element-plus/icons-vue'
 import { markApi, studentApi } from '@/api'
+import { useCountUp } from '@/composables/useCountUp'
 import type {
   NameValue,
   Standing,
@@ -114,17 +115,27 @@ function formatGpa(value: number | null | undefined): string {
   return value.toFixed(2)
 }
 
-const averageScoreText = computed(() => {
-  if (!data.value || !hasGrades.value) return '—'
-  const value = data.value.averageScore
-  return Number.isFinite(value) ? value.toFixed(1) : '—'
-})
-
-const averageGpaText = computed(() => {
-  if (!data.value || !hasGrades.value) return '—'
-  const value = data.value.averageGradePoint
-  return Number.isFinite(value) ? value.toFixed(2) : '—'
-})
+/* 极光动效 · KPI 数字滚动计数（单位保留在相邻 span） */
+const courseCountText = useCountUp(
+  () => (data.value ? transcriptItems.value.length : null),
+  { decimals: 0, delay: 180, duration: 1100 },
+)
+const averageScoreText = useCountUp(
+  () =>
+    data.value && hasGrades.value && Number.isFinite(data.value.averageScore)
+      ? data.value.averageScore
+      : null,
+  { decimals: 1, delay: 240, duration: 1100 },
+)
+const averageGpaText = useCountUp(
+  () =>
+    data.value &&
+    hasGrades.value &&
+    Number.isFinite(data.value.averageGradePoint)
+      ? data.value.averageGradePoint
+      : null,
+  { decimals: 2, delay: 300, duration: 1100 },
+)
 
 const earnedCreditText = computed(() => formatCredit(data.value?.earnedCredit ?? 0))
 const totalCreditText = computed(() => formatCredit(data.value?.totalCredit ?? 0))
@@ -145,6 +156,25 @@ function scoreTextClass(mark: number | null | undefined): string {
   if (mark < 60) return 'score-text--danger'
   if (mark < 75) return 'score-text--warn'
   return ''
+}
+
+/** 等级胶囊：优秀/良好/中等/及格/不及格 */
+function levelOfMark(mark: number | null | undefined): { label: string; className: string } | null {
+  if (mark === null || mark === undefined) return null
+  if (mark >= 90) return { label: '优秀', className: 'pill--success' }
+  if (mark >= 80) return { label: '良好', className: 'pill--info' }
+  if (mark >= 70) return { label: '中等', className: 'pill--mid' }
+  if (mark >= 60) return { label: '及格', className: 'pill--warn' }
+  return { label: '不及格', className: 'pill--danger' }
+}
+
+/** 头像渐变按姓名散列取色，保证同一人颜色稳定 */
+const AVATAR_TONES = ['avatar--violet', 'avatar--cyan', 'avatar--mint', 'avatar--pink', 'avatar--amber']
+
+function avatarTone(name: string): string {
+  let hash = 0
+  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0
+  return AVATAR_TONES[hash % AVATAR_TONES.length]
 }
 
 /** 成绩升序把未出分课程排在最后 */
@@ -215,7 +245,7 @@ onMounted(() => {
 
 <template>
   <div class="app-page">
-    <header class="page-head">
+    <header class="page-head rise-in" style="--rise-delay: 40ms">
       <div class="page-head__main">
         <span class="eyebrow-line">学籍档案 · 学生成绩</span>
         <h1 class="page-head__title">成绩单</h1>
@@ -247,9 +277,13 @@ onMounted(() => {
     </header>
 
     <template v-if="data">
-      <section v-if="student" class="identity-band reveal">
+      <section v-if="student" class="identity-band rise-in hover-lift" style="--rise-delay: 80ms">
         <div class="identity-band__main">
-          <div class="identity-band__seal" aria-hidden="true">
+          <div
+            class="identity-band__avatar"
+            :class="avatarTone(student.name)"
+            aria-hidden="true"
+          >
             {{ student.name.slice(0, 1) }}
           </div>
           <div class="identity-band__text">
@@ -269,7 +303,7 @@ onMounted(() => {
         </div>
       </section>
 
-      <section class="academic-band reveal reveal-1">
+      <section class="academic-band rise-in hover-lift" style="--rise-delay: 130ms">
         <div class="academic-band__head">
           <span class="eyebrow-line">学籍概览 · 专业排名与学分进度</span>
           <span class="text-soft academic-band__hint">排名按平均分测算，仅供参考</span>
@@ -311,7 +345,11 @@ onMounted(() => {
                 role="img"
                 :aria-label="`学分完成度 ${creditPercent}%`"
               >
-                <span class="credit-track__fill" :style="{ width: `${creditPercent}%` }" />
+                <span
+                  class="credit-track__fill bar-grow"
+                  style="--grow-delay: 140ms"
+                  :style="{ width: `${creditPercent}%` }"
+                />
               </div>
               <span class="academic-fact__note">学分完成度 {{ creditPercent }}%</span>
             </div>
@@ -349,7 +387,7 @@ onMounted(() => {
                 :aria-label="`${band.name}：${band.value} 门课程`"
               >
                 <span
-                  class="profile-band__fill"
+                  class="profile-band__fill bar-grow"
                   :class="bandClass(band.name)"
                   :style="{ width: `${bandWidth(band.value)}%` }"
                 />
@@ -363,42 +401,54 @@ onMounted(() => {
         </div>
       </section>
 
-      <section class="metric-strip reveal reveal-1" style="--cols: 4">
-        <div class="metric">
-          <div class="metric__label">已修课程</div>
-          <div class="metric__value num">
-            {{ transcriptItems.length }}<span class="metric__unit">门</span>
-          </div>
-          <div class="metric__note">已出分 {{ gradedItems.length }} 门</div>
-        </div>
-        <div class="metric">
-          <div class="metric__label">已获学分</div>
-          <div class="metric__value num">
-            {{ earnedCreditText }}<span class="metric__unit">学分</span>
-          </div>
-          <div class="metric__note">总学分 {{ totalCreditText }}</div>
-        </div>
-        <div class="metric">
-          <div class="metric__label">平均分</div>
-          <div class="metric__value num">
-            {{ averageScoreText }}
-            <span v-if="hasGrades" class="metric__unit">分</span>
-          </div>
-          <div class="metric__note">
-            {{ hasGrades ? '按已出分课程平均' : '暂无已出分课程' }}
+      <section class="metric-strip rise-in stagger" style="--cols: 4; --rise-delay: 180ms">
+        <div class="metric metric--rich hover-lift">
+          <span class="metric__icon is-violet"><el-icon><Notebook /></el-icon></span>
+          <div class="metric__body">
+            <div class="metric__label">已修课程</div>
+            <div class="metric__value num">
+              {{ courseCountText }}<span class="metric__unit">门</span>
+            </div>
+            <div class="metric__note">已出分 {{ gradedItems.length }} 门</div>
           </div>
         </div>
-        <div class="metric">
-          <div class="metric__label">平均绩点</div>
-          <div class="metric__value num">
-            {{ averageGpaText }}
-            <span v-if="hasGrades" class="metric__unit">绩点</span>
+        <div class="metric metric--rich hover-lift">
+          <span class="metric__icon is-amber"><el-icon><Wallet /></el-icon></span>
+          <div class="metric__body">
+            <div class="metric__label">已获学分</div>
+            <div class="metric__value num">
+              {{ earnedCreditText }}<span class="metric__unit">学分</span>
+            </div>
+            <div class="metric__note">总学分 {{ totalCreditText }}</div>
           </div>
-          <div class="metric__note">5 分制 · 学分加权</div>
+        </div>
+        <div class="metric metric--rich hover-lift">
+          <span class="metric__icon is-cyan"><el-icon><DataLine /></el-icon></span>
+          <div class="metric__body">
+            <div class="metric__label">平均分</div>
+            <div class="metric__value num">
+              {{ averageScoreText }}
+              <span v-if="hasGrades" class="metric__unit">分</span>
+            </div>
+            <div class="metric__note">
+              {{ hasGrades ? '按已出分课程平均' : '暂无已出分课程' }}
+            </div>
+          </div>
+        </div>
+        <div class="metric metric--rich hover-lift">
+          <span class="metric__icon is-mint"><el-icon><Medal /></el-icon></span>
+          <div class="metric__body">
+            <div class="metric__label">平均绩点</div>
+            <div class="metric__value num">
+              {{ averageGpaText }}
+              <span v-if="hasGrades" class="metric__unit">绩点</span>
+            </div>
+            <div class="metric__note">5 分制 · 学分加权</div>
+          </div>
         </div>
       </section>
 
-      <section class="panel panel--flush reveal reveal-2">
+      <section class="panel panel--flush rise-in" style="--rise-delay: 240ms">
         <div class="panel__head">
           <div class="panel__titles">
             <h2 class="panel__title">成绩明细</h2>
@@ -425,13 +475,18 @@ onMounted(() => {
         </div>
 
         <template v-else>
-          <el-table :data="transcriptItems" row-key="courseId" style="width: 100%">
+          <el-table :data="transcriptItems" row-key="courseId" class="transcript-table" style="width: 100%">
             <el-table-column type="index" label="序号" width="64" align="center" />
             <el-table-column label="课程" min-width="250">
               <template #default="{ row }">
                 <div class="course-cell">
-                  <span class="course-cell__name">{{ row.courseName }}</span>
-                  <span class="course-cell__code num">{{ row.courseId }}</span>
+                  <span class="course-cell__avatar" :class="avatarTone(row.courseName)" aria-hidden="true">
+                    {{ row.courseName.slice(0, 1) }}
+                  </span>
+                  <div class="course-cell__text">
+                    <span class="course-cell__name">{{ row.courseName }}</span>
+                    <span class="course-cell__code num">{{ row.courseId }}</span>
+                  </div>
                 </div>
               </template>
             </el-table-column>
@@ -458,13 +513,15 @@ onMounted(() => {
                     <span class="score-cell__value num" :class="scoreTextClass(row.mark)">
                       {{ row.mark === null || row.mark === undefined ? '—' : row.mark }}
                     </span>
+                    <span v-if="levelOfMark(row.mark)" class="pill" :class="levelOfMark(row.mark)!.className">
+                      {{ levelOfMark(row.mark)!.label }}
+                    </span>
                     <span
-                      v-if="row.mark === null || row.mark === undefined"
+                      v-else
                       class="pill pill--neutral"
                     >
                       未出分
                     </span>
-                    <span v-else-if="row.mark < 60" class="pill pill--danger">不及格</span>
                   </div>
                   <div
                     v-if="row.mark !== null && row.mark !== undefined"
@@ -472,7 +529,7 @@ onMounted(() => {
                     :aria-label="`成绩 ${row.mark} 分`"
                   >
                     <div
-                      class="score-bar__fill"
+                      class="score-bar__fill bar-grow"
                       :class="scoreFillClass(row.mark)"
                       :style="{ width: `${clampScore(row.mark)}%` }"
                     />
@@ -524,11 +581,14 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  padding: 16px 22px;
+  padding: 18px 22px;
   margin-bottom: 16px;
-  background: var(--paper-warm);
-  border: 1px solid var(--hairline);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-l);
+  box-shadow: var(--shadow-1), inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 .identity-band__main {
@@ -538,19 +598,51 @@ onMounted(() => {
   min-width: 0;
 }
 
-.identity-band__seal {
+.identity-band__avatar {
   display: grid;
   place-items: center;
-  width: 46px;
-  height: 46px;
+  width: 52px;
+  height: 52px;
   flex-shrink: 0;
-  border: 1px solid var(--jade);
-  border-radius: var(--radius-s);
-  background: rgba(31, 111, 92, 0.04);
-  color: var(--jade);
+  border-radius: 50%;
+  color: #fff;
   font-family: var(--font-serif);
-  font-size: 22px;
+  font-size: 24px;
+  font-weight: 700;
   line-height: 1;
+  animation: identity-avatar-glow 5.5s ease-in-out infinite;
+}
+
+@keyframes identity-avatar-glow {
+  0%,
+  100% {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35),
+      0 8px 16px -8px rgba(60, 60, 140, 0.55);
+  }
+  50% {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35),
+      0 8px 22px -6px rgba(124, 92, 246, 0.5);
+  }
+}
+
+.avatar--violet {
+  background: var(--grad-violet);
+}
+
+.avatar--cyan {
+  background: var(--grad-cyan);
+}
+
+.avatar--mint {
+  background: var(--grad-mint);
+}
+
+.avatar--pink {
+  background: var(--grad-pink);
+}
+
+.avatar--amber {
+  background: var(--grad-amber);
 }
 
 .identity-band__name {
@@ -589,12 +681,126 @@ onMounted(() => {
   font-size: 11.5px;
 }
 
+/* ---------- 极光动效：图标 / 行入场 / 生长条 / 课程徽标 ---------- */
+.metric--rich .metric__icon {
+  transition: transform 200ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .metric--rich:hover .metric__icon {
+    transform: scale(1.08);
+  }
+}
+
+@keyframes aurora-row-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.transcript-table :deep(.el-table__row) {
+  animation: aurora-row-enter 0.36s var(--ease-out) both;
+}
+
+.transcript-table :deep(.el-table__row:nth-child(1)) {
+  animation-delay: 0ms;
+}
+
+.transcript-table :deep(.el-table__row:nth-child(2)) {
+  animation-delay: 30ms;
+}
+
+.transcript-table :deep(.el-table__row:nth-child(3)) {
+  animation-delay: 60ms;
+}
+
+.transcript-table :deep(.el-table__row:nth-child(4)) {
+  animation-delay: 90ms;
+}
+
+.transcript-table :deep(.el-table__row:nth-child(5)) {
+  animation-delay: 120ms;
+}
+
+.transcript-table :deep(.el-table__row:nth-child(6)) {
+  animation-delay: 150ms;
+}
+
+.transcript-table :deep(.el-table__row:nth-child(7)) {
+  animation-delay: 180ms;
+}
+
+.transcript-table :deep(.el-table__row:nth-child(8)) {
+  animation-delay: 210ms;
+}
+
+.transcript-table :deep(.el-table__row:nth-child(9)) {
+  animation-delay: 240ms;
+}
+
+.transcript-table :deep(.el-table__row:nth-child(10)) {
+  animation-delay: 270ms;
+}
+
+.course-cell__avatar {
+  transition: transform 200ms var(--ease-out), box-shadow 200ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .course-cell:hover .course-cell__avatar {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes aurora-bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.bar-grow {
+  transform-origin: left center;
+  animation: aurora-bar-grow 0.6s var(--ease-out) both;
+  animation-delay: var(--grow-delay, 0ms);
+}
+
+.profile-band:nth-child(2) .bar-grow {
+  animation-delay: 60ms;
+}
+
+.profile-band:nth-child(3) .bar-grow {
+  animation-delay: 110ms;
+}
+
+.profile-band:nth-child(4) .bar-grow {
+  animation-delay: 160ms;
+}
+
+.profile-band:nth-child(5) .bar-grow {
+  animation-delay: 210ms;
+}
+
+.profile-band:nth-child(6) .bar-grow {
+  animation-delay: 260ms;
+}
+
 .academic-band {
   margin-bottom: 16px;
-  padding: 14px 20px 16px;
-  background: var(--surface);
-  border: 1px solid var(--hairline);
+  padding: 16px 20px 18px;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-l);
+  box-shadow: var(--shadow-1), inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 .academic-band__head {
@@ -860,13 +1066,34 @@ onMounted(() => {
 
 .course-cell {
   display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.course-cell__avatar {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  color: #fff;
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 6px 12px -6px rgba(60, 60, 140, 0.5);
+}
+
+.course-cell__text {
+  display: flex;
   flex-direction: column;
-  gap: 2px;
   min-width: 0;
 }
 
 .course-cell__name {
   color: var(--ink);
+  font-weight: 600;
   line-height: 1.4;
 }
 
@@ -874,6 +1101,12 @@ onMounted(() => {
   font-size: 11px;
   letter-spacing: 0.03em;
   color: var(--ink-4);
+}
+
+.pill--mid {
+  color: #2682a5;
+  background: #e7f4fa;
+  border-color: #c8e5f1;
 }
 
 .score-cell {
