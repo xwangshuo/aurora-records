@@ -24,4 +24,7 @@ public interface ICourseRepository
     Task<int> CountAsync();
 
     Task<string?> GetMaxIdAsync();
+
+    /// <summary>更新课程成绩流程状态（Draft / Submitted / Locked）。</summary>
+    Task<bool> UpdateGradeStatusAsync(string courseId, string gradeStatus);
 }

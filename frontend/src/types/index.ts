@@ -43,6 +43,13 @@ export interface Major {
   majorName: string
 }
 
+/** 课程任课教师 */
+export interface CourseTeacher {
+  userId: number
+  loginName: string
+  name: string
+}
+
 /** 课程 */
 export interface Course {
   courseId: string
@@ -51,6 +58,10 @@ export interface Course {
   credit: number
   /** 课程容量上限；null 表示不限容量 */
   capacity?: number | null
+  /** 成绩状态：Draft 草稿 / Submitted 待审核 / Locked 已锁定 */
+  gradeStatus?: string
+  /** 任课教师列表（管理员维护） */
+  teachers?: CourseTeacher[]
 }
 
 /** 学生列表项 */
@@ -92,6 +103,8 @@ export interface MySelection {
   mark?: number | null
   hasMark: boolean
   inPlan: boolean
+  /** 成绩状态：Draft / Submitted / Locked；仅 Locked 时成绩可见 */
+  gradeStatus?: string
 }
 
 /** 可选课程 */
@@ -111,6 +124,10 @@ export interface AvailableCourse {
   full: boolean
   /** 与已选课程的上课时间冲突说明；无冲突为 null */
   conflict?: string | null
+  /** 先修课程未通过（已选/未选该课程时后端阻断选课） */
+  prerequisiteBlocked?: boolean
+  /** 未满足的先修课程说明，如「《数据库原理》」 */
+  prerequisiteMessage?: string | null
 }
 
 /** 选课规则与当前状态（学生端选课中心顶部提示） */
@@ -164,6 +181,17 @@ export interface MarkCourse {
   courseName: string
   totalCount: number
   gradedCount: number
+  /** 成绩状态：Draft / Submitted / Locked */
+  gradeStatus?: string
+  /** 成绩状态中文：草稿 / 待审核 / 已锁定 */
+  gradeStatusLabel?: string
+}
+
+/** 成绩状态流转结果（提交审核 / 审核通过 / 退回重审） */
+export interface GradeStatusResult {
+  courseId: string
+  gradeStatus: string
+  gradeStatusLabel: string
 }
 
 /** 录入成绩：学生行 */

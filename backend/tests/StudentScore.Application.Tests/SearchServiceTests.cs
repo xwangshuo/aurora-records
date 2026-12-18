@@ -16,12 +16,13 @@ public class SearchServiceTests
     private readonly InMemoryMarkRepository _marks;
     private readonly InMemoryCourseRepository _courses = new();
     private readonly InMemoryAnnouncementRepository _announcements = new();
+    private readonly InMemoryCourseTeacherRepository _courseTeachers = new();
     private readonly SearchService _service;
 
     public SearchServiceTests()
     {
         _marks = new InMemoryMarkRepository { Courses = _courses };
-        _service = new SearchService(_current, _search, _marks, _announcements);
+        _service = new SearchService(_current, _search, _marks, _announcements, _courseTeachers);
     }
 
     private void SeedAdminRows()
@@ -134,6 +135,8 @@ public class SearchServiceTests
     {
         SeedAdminRows();
         _current.RoleName = RoleNames.Teacher;
+        _current.UserId = 7;
+        _courseTeachers.Bind("10000001", 7);   // 该教师仅任教 10000001
 
         var result = await _service.SearchAsync("测试");
 
@@ -152,8 +155,8 @@ public class SearchServiceTests
     {
         _courses.Courses.AddRange(
         [
-            new Course { CourseID = "10000001", CourseName = "数据结构", Hours = 48, Credit = 3m },
-            new Course { CourseID = "10000002", CourseName = "高等数学", Hours = 64, Credit = 5m },
+            new Course { CourseID = "10000001", CourseName = "数据结构", Hours = 48, Credit = 3m, GradeStatus = GradeStatuses.Locked },
+            new Course { CourseID = "10000002", CourseName = "高等数学", Hours = 64, Credit = 5m, GradeStatus = GradeStatuses.Locked },
         ]);
         _marks.Marks.AddRange(
         [

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 周课表：学生看已选课程，教师与管理员看全校排课；按星期与节次绘制时间网格，重叠时段自动分栏
+// 周课表：学生看已选课程，教师看本人任课课程，管理员看全校排课；按星期与节次绘制时间网格，重叠时段自动分栏
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { AlarmClock, Medal, Notebook, Refresh } from '@element-plus/icons-vue'
@@ -95,7 +95,7 @@ const weeklySectionText = useCountUp(() => (slots.value.length ? weeklySections.
 
 const roleLabel = computed(() => {
   if (user.isAdmin) return '管理员视角 · 全校排课'
-  if (user.isTeacher) return '教师视角 · 全校排课'
+  if (user.isTeacher) return '教师视角 · 我的授课课程'
   return '学生视角 · 我的课程'
 })
 
@@ -104,7 +104,7 @@ const description = computed(() => {
     return '汇总全校课程的每周上课安排；在「课程管理」中为课程添加时间段后，这里会自动生成课表。'
   }
   if (user.isTeacher) {
-    return '汇总全校课程的每周上课安排；排课由管理员在「课程管理」中维护。'
+    return '仅汇总本人任课课程的每周上课安排；排课由管理员在「课程管理」中维护。'
   }
   return '按你已选课程汇总的每周上课安排；加选或退选课程后，课表会随之更新。'
 })

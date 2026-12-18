@@ -22,6 +22,9 @@ public sealed class MySelectionDto
 
     public bool HasMark { get; set; }
 
+    /// <summary>课程成绩状态；未锁定（Draft/Submitted）的成绩对学生按未出分展示。</summary>
+    public string GradeStatus { get; set; } = string.Empty;
+
     public bool InPlan { get; set; }
 }
 
@@ -51,6 +54,12 @@ public sealed class AvailableCourseDto
 
     /// <summary>与已选课程的上课时间冲突说明；无冲突为 null。</summary>
     public string? Conflict { get; set; }
+
+    /// <summary>是否因先修课程未通过而被禁止选课。</summary>
+    public bool PrerequisiteBlocked { get; set; }
+
+    /// <summary>先修未通过说明（含缺失的先修课程名称）；通过为 null。</summary>
+    public string? PrerequisiteMessage { get; set; }
 }
 
 /// <summary>选课规则与当前状态（学生端展示）。</summary>

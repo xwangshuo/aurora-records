@@ -7,12 +7,13 @@ using StudentScore.Domain.Repositories;
 namespace StudentScore.Application.Services;
 
 /// <summary>
-/// 课程时间表服务：学生看自己已选课程，教师/管理员看全校课表；
-/// 排课维护按课程整体覆盖，校验星期、节次、教室与周次。
+/// 课程时间表服务：学生看本人已选课程，教师看本人任课课程，管理员看全校课表；
+/// 排课维护按课程整体覆盖（仅管理员），校验星期、节次、教室与周次。
 /// </summary>
 public sealed class ScheduleService(
     ICurrentUser currentUser,
     ICourseRepository courses,
+    ICourseTeacherRepository courseTeachers,
     ICourseScheduleRepository schedules,
     IMarkRepository marks,
     IUnitOfWork unitOfWork)
@@ -33,9 +34,15 @@ public sealed class ScheduleService(
             var rows = await marks.GetByStudentAsync(sno);
             courseIds = rows.Select(row => row.CourseID);
         }
-        else
+        else if (role == RoleNames.Admin)
         {
             courseIds = allCourses.Select(course => course.CourseID);
+        }
+        else
+        {
+            // 教师仅返回本人任课课程的排课；其他角色无课表数据范围。
+            var scope = await CourseAccess.GetScopedCourseIdsAsync(courseTeachers, currentUser);
+            courseIds = scope ?? [];
         }
 
         var ids = courseIds.Distinct().Where(byId.ContainsKey).ToList();
@@ -67,6 +74,7 @@ public sealed class ScheduleService(
     {
         var course = await courses.GetByIdAsync(courseId)
             ?? throw new BusinessException("课程不存在。", 404);
+        await CourseAccess.EnsureCanManageAsync(courseTeachers, currentUser, course.CourseID);
 
         var slots = await schedules.GetByCourseAsync(courseId);
 
@@ -82,6 +90,11 @@ public sealed class ScheduleService(
         string courseId,
         SaveCourseScheduleRequest request)
     {
+        if (!CourseAccess.IsAdmin(currentUser))
+        {
+            throw new BusinessException("仅教务管理员可以维护排课。", 403);
+        }
+
         var course = await courses.GetByIdAsync(courseId)
             ?? throw new BusinessException("课程不存在。", 404);
 

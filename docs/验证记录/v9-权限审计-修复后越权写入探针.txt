@@ -1,0 +1,6 @@
+== 修复后越权写入探针 ==
+teacher 1002 GET students on 10000001 -> 403 {'code': 403, 'message': '您不是该课程的任课教师，无权操作该课程。', 'data': None}
+teacher 1002 POST save on 10000001 -> 403 {'code': 403, 'message': '您不是该课程的任课教师，无权操作该课程。', 'data': None}
+teacher 1002 POST save on 10000003 (Locked, 本人课程) -> 500 {'code': 500, 'message': '成绩已锁定，不能修改；如需调整请联系教务处退回重审。', 'data': None}
+admin GET students on 10000001 -> 200 rows= 66
+recent audit: [('保存成绩', '李慧敏', '/api/mark/save'), ('保存成绩', '李慧敏', '/api/mark/save'), ('用户登录', '系统管理员', '/api/auth/login'), ('用户登录', '李慧敏', '/api/auth/login'), ('用户登录', '系统管理员', '/api/auth/login')]

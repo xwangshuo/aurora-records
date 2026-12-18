@@ -33,7 +33,7 @@ public class AuthServiceTests
         }
 
         var current = new FakeCurrentUser();
-        var service = new AuthService(users, current, new FakeJwtTokenGenerator());
+        var service = new AuthService(users, current, new FakeJwtTokenGenerator(), new LoginAttemptLimiter());
         return (service, users, current);
     }
 

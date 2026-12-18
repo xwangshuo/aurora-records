@@ -12,7 +12,8 @@ public sealed class SearchService(
     ICurrentUser currentUser,
     ISearchRepository search,
     IMarkRepository marks,
-    IAnnouncementRepository announcements)
+    IAnnouncementRepository announcements,
+    ICourseTeacherRepository courseTeachers)
 {
     /// <summary>
     /// 全局搜索。keyword 为空时返回空结果；limit 夹取到 1..10。
@@ -94,13 +95,17 @@ public sealed class SearchService(
         }
         else if (role == RoleNames.Teacher)
         {
-            var courses = await search.SearchCoursesAsync(kw, 200);
+            // 教师只能搜索到本人任课课程（与成绩录入、花名册、统计的数据范围一致）。
+            var ownCourseIds = (await CourseAccess.GetScopedCourseIdsAsync(courseTeachers, currentUser)) ?? [];
+            var ownSet = ownCourseIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var allCourses = await search.SearchCoursesAsync(kw, 200);
+            var courses = allCourses.Where(c => ownSet.Contains(c.CourseID)).ToList();
             if (courses.Count > 0)
             {
                 groups.Add(new SearchGroupDto
                 {
                     Key = "course",
-                    Label = "课程（成绩录入）",
+                    Label = "我的课程（成绩录入）",
                     Total = courses.Count,
                     Items = courses.Take(limit).Select(c => ToCourseItem(c, "/score/entry")).ToList(),
                 });
@@ -219,7 +224,7 @@ public sealed class SearchService(
     {
         ID = $"score:{row.CourseID}",
         Title = row.CourseName,
-        Subtitle = $"{row.CourseID} · {(row.HasMark ? $"已出分 {row.Mark}" : "待出分")} · {CreditText(row.Credit)} 学分",
+        Subtitle = $"{row.CourseID} · {(row.HasVisibleMark ? $"已出分 {row.VisibleMark}" : "待出分")} · {CreditText(row.Credit)} 学分",
         Meta = row.InPlan ? "计划内" : "计划外",
         Route = "/score/transcript",
         Query = new Dictionary<string, string> { ["courseId"] = row.CourseID },

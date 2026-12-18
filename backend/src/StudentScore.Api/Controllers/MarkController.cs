@@ -32,8 +32,26 @@ public sealed class MarkController(
     public async Task<ApiResult> Save([FromBody] SaveMarksRequest request)
     {
         var count = await marks.SaveAsync(request);
-        return ApiResult.Ok(count, $"已保存 {count} 条成绩");
+        return ApiResult.Ok(count, $"已保存 {count} 条成绩（草稿）");
     }
+
+    /// <summary>提交审核：任课教师（本人课程）或管理员把草稿成绩提交教务审核，提交后教师不可再修改。</summary>
+    [HttpPost("submit")]
+    [Authorize(Roles = RoleNames.Teacher + "," + RoleNames.Admin)]
+    public async Task<ApiResult> Submit([FromQuery] string courseId)
+        => ApiResult.Ok(await marks.SubmitAsync(courseId), "成绩已提交审核，等待教务审核通过");
+
+    /// <summary>审核通过并锁定成绩：仅管理员；锁定后学生端可查询，任何角色不可直接改。</summary>
+    [HttpPost("approve")]
+    [Authorize(Roles = RoleNames.Admin)]
+    public async Task<ApiResult> Approve([FromQuery] string courseId)
+        => ApiResult.Ok(await marks.ApproveAsync(courseId), "审核通过，成绩已锁定并发布");
+
+    /// <summary>退回重审：仅管理员；待审核退回教师修改，已锁定则解锁退回教师修改。</summary>
+    [HttpPost("reject")]
+    [Authorize(Roles = RoleNames.Admin)]
+    public async Task<ApiResult> Reject([FromQuery] string courseId)
+        => ApiResult.Ok(await marks.RejectAsync(courseId), "已退回，课程成绩恢复为草稿状态");
 
     [HttpGet("my-transcript")]
     [Authorize(Roles = RoleNames.Student)]

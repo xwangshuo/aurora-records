@@ -14,6 +14,8 @@ public class CourseStatsServiceTests
     private readonly InMemoryCourseRepository _courses = new();
     private readonly InMemoryStudentRepository _students = new();
     private readonly InMemoryMarkRepository _marks;
+    private readonly FakeCurrentUser _current = new() { RoleName = RoleNames.Admin, UserId = 1 };
+    private readonly InMemoryCourseTeacherRepository _courseTeachers = new();
     private readonly CourseStatsService _service;
 
     public CourseStatsServiceTests()
@@ -21,7 +23,7 @@ public class CourseStatsServiceTests
         _courses.Courses.Add(new Course { CourseID = CourseId, CourseName = "C语言程序设计", Hours = 64, Credit = 4m });
         _courses.Courses.Add(new Course { CourseID = "10000002", CourseName = "高等数学", Hours = 64, Credit = 5m });
         _marks = new InMemoryMarkRepository { Courses = _courses, Students = _students };
-        _service = new CourseStatsService(_courses, _marks);
+        _service = new CourseStatsService(_courses, _marks, _courseTeachers, _current);
     }
 
     /// <summary>为测试课程批量造学生与成绩（null 表示未出分）。</summary>

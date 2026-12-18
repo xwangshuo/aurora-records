@@ -43,4 +43,13 @@ public sealed class CourseRepository(ISqlSugarClient db) : ICourseRepository
 
     public async Task<string?> GetMaxIdAsync() =>
         await db.Queryable<Course>().MaxAsync(c => c.CourseID);
+
+    public async Task<bool> UpdateGradeStatusAsync(string courseId, string gradeStatus)
+    {
+        var affected = await db.Updateable<Course>()
+            .SetColumns(c => c.GradeStatus == gradeStatus)
+            .Where(c => c.CourseID == courseId)
+            .ExecuteCommandAsync();
+        return affected > 0;
+    }
 }

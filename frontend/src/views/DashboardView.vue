@@ -76,11 +76,18 @@ let resizeObserver: ResizeObserver | null = null
 
 const isStudent = computed(() => userStore.isStudent)
 const isTeacher = computed(() => userStore.isTeacher)
+const isAdmin = computed(() => userStore.isAdmin)
 const showInsights = computed(() => !isStudent.value)
+
+/** 教师视角：本人教学班的选课人数（课程名 → 选课人数） */
+const myClassRows = computed(() =>
+  [...(charts.value?.selectionsByCourse ?? [])].sort((a, b) => b.value - a.value),
+)
+const myClassMax = computed(() => myClassRows.value.reduce((max, row) => Math.max(max, row.value), 0))
 
 const pageDesc = computed(() => {
   if (isStudent.value) return '学分、绩点、排名与每一门课的去向，都在这一页如实记录。'
-  if (isTeacher.value) return '课程出分进度、成绩结构与需要关注的学生，一屏掌握。'
+  if (isTeacher.value) return '仅统计本人任课的教学班：出分进度、成绩结构与需要关注的学生，一屏掌握。'
   return '全校学籍与成绩的当前快照，按专业、课程与学生三个层面汇总。'
 })
 
@@ -277,18 +284,18 @@ const metrics = computed<MetricItem[]>(() => {
   const avgUp = data.averageScore >= 60
   return [
     {
-      label: '在册学生',
+      label: isTeacher.value ? '修读学生' : '在册学生',
       display: countText(studentCountRaw),
       unit: '人',
-      note: `覆盖 ${data.majorCount} 个专业`,
+      note: isTeacher.value ? `来自 ${data.majorCount} 个专业` : `覆盖 ${data.majorCount} 个专业`,
       icon: 'students',
       tone: 'is-cyan',
     },
     {
-      label: '开设课程',
+      label: isTeacher.value ? '我的课程' : '开设课程',
       display: countText(courseCountRaw),
       unit: '门',
-      note: `授课教师 ${data.teacherCount} 位`,
+      note: isTeacher.value ? '本人任课的教学班' : `授课教师 ${data.teacherCount} 位`,
       icon: 'courses',
       tone: 'is-violet',
     },
@@ -301,10 +308,10 @@ const metrics = computed<MetricItem[]>(() => {
       tone: 'is-pink',
     },
     {
-      label: '全校平均分',
+      label: isTeacher.value ? '教学班平均分' : '全校平均分',
       display: scoreText(overallScoreRaw),
       unit: '分',
-      note: '按已出分成绩计算',
+      note: isTeacher.value ? '按本人课程已出分成绩计算' : '按已出分成绩计算',
       icon: 'average',
       tone: 'is-mint',
       delta: avgUp
@@ -458,7 +465,8 @@ async function load(): Promise<void> {
 function renderCharts(): void {
   if (isStudent.value) return
 
-  if (majorWrapEl.value && majorRows.value.length > 0) {
+  // 专业学业概览为全校口径，仅管理员渲染；教师改为查看本人教学班选课分布
+  if (isAdmin.value && majorWrapEl.value && majorRows.value.length > 0) {
     if (!majorChart) {
       majorChart = echarts.init(majorWrapEl.value)
       resizeObserver?.observe(majorWrapEl.value)
@@ -526,7 +534,7 @@ function renderCharts(): void {
         tooltip: { trigger: 'item', ...tooltipStyle },
         title: {
           text: fmtScore(overview.value?.averageScore),
-          subtext: '全校平均分',
+          subtext: isTeacher.value ? '教学班平均分' : '全校平均分',
           left: 'center',
           top: '35%',
           textStyle: {
@@ -819,7 +827,7 @@ onBeforeUnmount(() => {
       <!-- 教师/管理员视角：图表 + 学业洞察 -->
       <template v-else>
         <div class="dash-grid">
-          <article class="panel dash-col-7 rise-in hover-lift" style="--rise-delay: 120ms">
+          <article v-if="isAdmin" class="panel dash-col-7 rise-in hover-lift" style="--rise-delay: 120ms">
             <header class="panel__head">
               <div class="panel__titles">
                 <h2 class="panel__title">专业学业概览</h2>
@@ -838,11 +846,48 @@ onBeforeUnmount(() => {
             </div>
           </article>
 
+          <article v-else class="panel dash-col-7 rise-in hover-lift my-class-panel" style="--rise-delay: 120ms">
+            <header class="panel__head">
+              <div class="panel__titles">
+                <h2 class="panel__title">我的教学班</h2>
+                <p class="panel__sub">
+                  仅统计本人任课课程 · 共 {{ myClassRows.length }} 个教学班 ·
+                  修读 {{ overview?.studentCount ?? 0 }} 人
+                </p>
+              </div>
+              <div class="panel__actions">
+                <el-button link type="primary" @click="go('/score/entry')">成绩录入</el-button>
+              </div>
+            </header>
+            <div class="panel__body">
+              <ul v-if="myClassRows.length" class="my-class-list">
+                <li v-for="row in myClassRows" :key="row.name" class="my-class-row">
+                  <span class="my-class-row__name">{{ row.name }}</span>
+                  <span class="my-class-row__track">
+                    <span
+                      class="my-class-row__fill"
+                      :style="{
+                        width: progressReady && myClassMax ? `${Math.max(6, Math.round((row.value / myClassMax) * 100))}%` : '0%',
+                      }"
+                    />
+                  </span>
+                  <span class="my-class-row__count num">{{ row.value }} 人</span>
+                </li>
+              </ul>
+              <div v-else class="empty-block">
+                <p class="empty-block__title">您暂未任教任何课程</p>
+                <p class="empty-block__desc">如需分配教学班，请联系教务管理员在课程管理中设置任课教师。</p>
+              </div>
+            </div>
+          </article>
+
           <article class="panel dash-col-5 rise-in hover-lift" style="--rise-delay: 200ms">
             <header class="panel__head">
               <div class="panel__titles">
                 <h2 class="panel__title">成绩分布</h2>
-                <p class="panel__sub">按分数段统计已出分成绩</p>
+                <p class="panel__sub">
+                  {{ isTeacher ? '本人教学班按分数段统计已出分成绩' : '按分数段统计已出分成绩' }}
+                </p>
               </div>
             </header>
             <div class="panel__body">
@@ -870,7 +915,9 @@ onBeforeUnmount(() => {
             <header class="panel__head">
               <div class="panel__titles">
                 <h2 class="panel__title">优秀学生榜</h2>
-                <p class="panel__sub">已出分不少于 3 门 · 按平均分</p>
+                <p class="panel__sub">
+                  {{ isTeacher ? '本人教学班已出分 ≥ 1 门 · 按平均分' : '已出分不少于 3 门 · 按平均分' }}
+                </p>
               </div>
               <span class="dash-count num">{{ insights.topStudents.length }}</span>
             </header>
@@ -900,7 +947,9 @@ onBeforeUnmount(() => {
             <header class="panel__head">
               <div class="panel__titles">
                 <h2 class="panel__title">学业预警</h2>
-                <p class="panel__sub">挂科 1 门及以上，或均分低于 60</p>
+                <p class="panel__sub">
+                  {{ isTeacher ? '本人教学班范围内：挂科 1 门及以上，或均分低于 60' : '挂科 1 门及以上，或均分低于 60' }}
+                </p>
               </div>
               <span class="dash-count dash-count--danger num">{{ insights.atRiskStudents.length }}</span>
             </header>
@@ -930,7 +979,7 @@ onBeforeUnmount(() => {
               </ul>
               <div v-else class="insight-empty">当前没有需要预警的学生</div>
               <button
-                v-if="insights.atRiskStudents.length"
+                v-if="isAdmin && insights.atRiskStudents.length"
                 class="insight-more"
                 type="button"
                 @click="go('/basic/student')"
@@ -993,7 +1042,7 @@ onBeforeUnmount(() => {
             </div>
           </article>
 
-          <article class="panel hover-lift">
+          <article v-if="isAdmin" class="panel hover-lift">
             <header class="panel__head">
               <div class="panel__titles">
                 <h2 class="panel__title">学业结构</h2>
@@ -1038,6 +1087,50 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.my-class-list {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+}
+
+.my-class-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 160px) minmax(0, 1fr) 64px;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.my-class-row__name {
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.my-class-row__track {
+  height: 8px;
+  overflow: hidden;
+  background: var(--paper-deep);
+  border-radius: 6px;
+}
+
+.my-class-row__fill {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: var(--grad-primary);
+  transition: width 0.6s var(--ease-out);
+}
+
+.my-class-row__count {
+  color: var(--ink-2);
+  text-align: right;
+}
+
 /* ---------- 页首封面（极光玻璃问候卡） ---------- */
 .dash-hero {
   position: relative;

@@ -303,21 +303,33 @@ try {
   await tp.goto(`${WEB}/#/dashboard`, { waitUntil: 'load' })
   await settle(tp, 900)
   await singleAccountCheck(tp, '教师端')
-  await searchAndWait(tp, '数据库')
+  // v9 权限加固后：教师只能搜索到本人任课课程（1001 任教 10000001 C语言程序设计 / 10000002 数据结构）
+  await searchAndWait(tp, '数据结构')
   const teachSearchText = await tp.locator('.command-dialog').innerText().catch(() => '')
   await shot(tp, '12-教师全局搜索.png')
   check(
-    '教师全局搜索返回「课程（成绩录入）」分组',
-    /课程（成绩录入）/.test(teachSearchText) || /课程/.test(teachSearchText),
+    '教师全局搜索返回本人课程的「我的课程（成绩录入）」分组',
+    /我的课程（成绩录入）/.test(teachSearchText) && /数据结构/.test(teachSearchText),
     teachSearchText.slice(0, 160),
   )
   if (/课程/.test(teachSearchText)) {
     await tp.keyboard.press('Enter')
     await tp.waitForTimeout(1200)
     await settle(tp, 800)
-    check('教师搜索课程 → 直达成绩录入并选中课程', tp.url().includes('/score/entry') && tp.url().includes('courseId='), `url=${tp.url()}`)
+    check('教师搜索本人课程 → 直达成绩录入并选中课程', tp.url().includes('/score/entry') && tp.url().includes('courseId=10000002'), `url=${tp.url()}`)
     await shot(tp, '13-教师搜索直达成绩录入.png')
   }
+  // 负向：搜索其他教师的课程（数据库原理 10000003 由 1002 任教）不应命中课程分组
+  await tp.goto(`${WEB}/#/dashboard`, { waitUntil: 'load' })
+  await settle(tp, 600)
+  await searchAndWait(tp, '数据库原理')
+  const otherSearchText = await tp.locator('.command-dialog').innerText().catch(() => '')
+  check(
+    '教师 1001 搜索非本人课程「数据库原理」不返回课程分组',
+    !/我的课程/.test(otherSearchText) && !/数据库原理/.test(otherSearchText),
+    otherSearchText.slice(0, 120),
+  )
+  await tp.keyboard.press('Escape').catch(() => {})
 
   /* ===================== 公告实时推送（学生端在线） ===================== */
   await sp.goto(`${WEB}/#/dashboard`, { waitUntil: 'load' })

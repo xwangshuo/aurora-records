@@ -20,9 +20,9 @@ import {
   Setting,
   Tickets,
 } from '@element-plus/icons-vue'
-import { courseApi, scheduleApi } from '@/api'
+import { courseApi, scheduleApi, userApi } from '@/api'
 import { useCountUp } from '@/composables/useCountUp'
-import type { Course, ScheduleSlotInput } from '@/types'
+import type { Course, ScheduleSlotInput, UserItem } from '@/types'
 
 const loading = ref(false)
 const firstLoading = ref(true)
@@ -68,7 +68,31 @@ const form = reactive({
   credit: 2 as number,
   /** 课程容量；未限制时为 undefined，提交时转 null */
   capacity: undefined as number | undefined,
+  /** 任课教师用户编号（管理员指定；教师只能管理本人任课课程） */
+  teacherIds: [] as number[],
 })
+
+/** 可分配的教师账号（管理员维护任课关系） */
+const teachers = ref<UserItem[]>([])
+
+async function loadTeachers(): Promise<void> {
+  try {
+    teachers.value = await userApi.teachers()
+  } catch {
+    teachers.value = []
+  }
+}
+
+function teacherNames(row: Course): string {
+  const list = row.teachers ?? []
+  return list.length ? list.map((t) => t.name || t.loginName).join('、') : '未分配'
+}
+
+function gradeStatusLabel(status?: string): string {
+  if (status === 'Locked') return '已锁定'
+  if (status === 'Submitted') return '待审核'
+  return '草稿'
+}
 
 /** 是否限制课程容量；关闭开关表示不限容量 */
 const capacityLimited = ref(false)
@@ -246,6 +270,7 @@ function openCreate(): void {
   form.credit = 2
   capacityLimited.value = false
   form.capacity = undefined
+  form.teacherIds = []
   dialogVisible.value = true
   nextTick(() => formRef.value?.clearValidate())
 }
@@ -258,6 +283,7 @@ function openEdit(row: Course): void {
   form.credit = Number(row.credit)
   capacityLimited.value = row.capacity !== null && row.capacity !== undefined
   form.capacity = row.capacity ?? undefined
+  form.teacherIds = (row.teachers ?? []).map((t) => t.userId)
   dialogVisible.value = true
   nextTick(() => formRef.value?.clearValidate())
 }
@@ -304,6 +330,7 @@ async function handleSubmit(): Promise<void> {
         capacityLimited.value && form.capacity !== null && form.capacity !== undefined
           ? Number(form.capacity)
           : null,
+      teacherIds: [...form.teacherIds],
     }
     if (dialogMode.value === 'create') {
       await courseApi.create({
@@ -426,7 +453,7 @@ async function handleSaveSchedule(): Promise<void> {
 }
 
 onMounted(async () => {
-  await Promise.all([loadData(), loadStats()])
+  await Promise.all([loadData(), loadStats(), loadTeachers()])
   applyCourseLink()
 })
 </script>
@@ -438,7 +465,7 @@ onMounted(async () => {
         <span class="eyebrow-line">学籍档案 · 课程管理</span>
         <h1 class="page-head__title">课程管理</h1>
         <p class="page-head__desc">
-          维护课程编号、名称、学时与学分，并为每门课程安排每周上课时间段；课程表页会按排课自动生成周课表。
+          维护课程编号、名称、学时、学分与任课教师，并为每门课程安排每周上课时间段；教师仅能管理本人任课课程的成绩、课表与看板。
         </p>
       </div>
       <div class="page-head__actions">
@@ -576,6 +603,15 @@ onMounted(async () => {
               <span class="meta-item__value num">{{ row.courseId }}</span>
             </div>
           </div>
+          <div class="course-card__teachers">
+            <span class="meta-item__label">任课教师</span>
+            <span class="course-card__teacher-names" :class="{ 'is-empty': !(row.teachers ?? []).length }">
+              {{ teacherNames(row) }}
+            </span>
+            <span class="pill" :class="row.gradeStatus === 'Locked' ? 'pill--success' : row.gradeStatus === 'Submitted' ? 'pill--warn' : 'pill--neutral'">
+              <span class="pill__dot" />{{ gradeStatusLabel(row.gradeStatus) }}
+            </span>
+          </div>
 
           <div class="course-card__credit">
             <div class="course-card__credit-top">
@@ -701,6 +737,27 @@ onMounted(async () => {
             />
           </div>
           <span class="form-hint">关闭开关表示不限容量；限制范围为 1–1000 人。</span>
+        </el-form-item>
+        <el-form-item label="任课教师">
+          <el-select
+            v-model="form.teacherIds"
+            multiple
+            filterable
+            collapse-tags
+            collapse-tags-tooltip
+            placeholder="选择任课教师（可多选，可留空）"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="teacher in teachers"
+              :key="teacher.userId"
+              :label="`${teacher.name}（${teacher.loginName}）`"
+              :value="teacher.userId"
+            />
+          </el-select>
+          <span class="form-hint">
+            教师仅可在成绩录入、课表与看板中查看本人任课课程；不选表示暂由管理员统一管理。
+          </span>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -828,6 +885,31 @@ onMounted(async () => {
 <style scoped>
 .filter-count {
   font-size: 12px;
+}
+
+.course-card__teachers {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-m);
+}
+
+.course-card__teacher-names {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.course-card__teacher-names.is-empty {
+  color: var(--ink-4);
 }
 
 .skeleton-wrap {

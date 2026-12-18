@@ -12,19 +12,21 @@ namespace StudentScore.Application.Services;
 public sealed class MarkRosterService(
     ICourseRepository courses,
     IMarkRepository marks,
+    ICourseTeacherRepository courseTeachers,
+    ICurrentUser currentUser,
     IMarkRosterReader reader,
     IRosterExporter exporter,
-    IUnitOfWork unitOfWork,
-    IScoreNotificationPublisher notifier)
+    IUnitOfWork unitOfWork)
 {
     /// <summary>导入错误最多返回的明细条数。</summary>
     private const int MaxErrors = 20;
 
-    /// <summary>导出指定课程的成绩花名册（含未出分学生）。</summary>
+    /// <summary>导出指定课程的成绩花名册（含未出分学生）。教师仅可导出本人任课课程。</summary>
     public async Task<RosterExportResult> ExportAsync(string courseId)
     {
         var course = await courses.GetByIdAsync(courseId)
             ?? throw new BusinessException("课程不存在。", 404);
+        await CourseAccess.EnsureCanManageAsync(courseTeachers, currentUser, course.CourseID);
         var rows = await marks.GetStudentsByCourseAsync(courseId);
 
         var roster = new RosterExportDto
@@ -56,6 +58,8 @@ public sealed class MarkRosterService(
     {
         var course = await courses.GetByIdAsync(courseId)
             ?? throw new BusinessException("课程不存在。");
+        await CourseAccess.EnsureCanManageAsync(courseTeachers, currentUser, course.CourseID);
+        EnsureCanEdit(course);
 
         // 名单用于校验学号：未选课学生一律不写入 Mark 表。
         var enrolled = (await marks.GetStudentsByCourseAsync(courseId))
@@ -155,15 +159,24 @@ public sealed class MarkRosterService(
             result.Errors = errors;
         }
 
-        // 导入成功后沿用现有 SignalR 通知链路，学生在页面上同样能即时看到成绩更新。
-        if (validItems.Count > 0)
+        // 导入只写入草稿成绩，不向学生推送；成绩由管理员审核通过（锁定）后统一发布并通知学生。
+        return result;
+    }
+
+    /// <summary>与手工保存一致：锁定后任何角色不可改；待审核期间教师不可改（管理员可修正）。</summary>
+    private void EnsureCanEdit(Domain.Entities.Course course)
+    {
+        var status = GradeStatuses.Normalize(course.GradeStatus);
+        if (status == GradeStatuses.Locked)
         {
-            await notifier.PublishScoresAsync(
-                course.CourseID,
-                course.CourseName,
-                validItems.Select(item => item.Sno).ToList());
+            throw new BusinessException(CourseAccess.IsAdmin(currentUser)
+                ? "成绩已锁定，不能导入覆盖；如需调整请先执行「退回重审」（解锁）。"
+                : "成绩已锁定，不能导入覆盖；如需调整请联系教务处退回重审。");
         }
 
-        return result;
+        if (status == GradeStatuses.Submitted && !CourseAccess.IsAdmin(currentUser))
+        {
+            throw new BusinessException("成绩已提交审核，等待教务审核期间不能导入修改。");
+        }
     }
 }
