@@ -14,6 +14,7 @@ import {
 } from '@element-plus/icons-vue'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { useUserStore } from '../stores/user'
+import { useCountUp } from '../composables/useCountUp'
 
 /** 记住我凭证在 localStorage 中的键名 */
 const REMEMBER_KEY = 'student-score-remember'
@@ -64,6 +65,20 @@ const formRef = ref<FormInstance>()
 const loading = ref(false)
 const rememberMe = ref(false)
 const roleKey = ref<RoleKey>('student')
+
+/** 左侧 KPI 一次性数字滚动（终态即静态设计值，不随交互变化） */
+const gpaText = useCountUp(() => 3.82, { decimals: 2, duration: 1100, delay: 340 })
+const passText = useCountUp(() => 96.2, { decimals: 1, suffix: '%', duration: 1100, delay: 430 })
+
+/** 左侧星点：位置 / 尺寸 / 闪烁周期与错峰延迟（纯装饰，aria-hidden） */
+const stars = [
+  { left: '12%', top: '22%', size: '1.5px', duration: '5.2s', delay: '0s' },
+  { left: '38%', top: '12%', size: '1.5px', duration: '6.8s', delay: '1.2s' },
+  { left: '66%', top: '26%', size: '2px', duration: '4.6s', delay: '0.6s' },
+  { left: '84%', top: '48%', size: '1.5px', duration: '7.4s', delay: '2s' },
+  { left: '26%', top: '56%', size: '1.5px', duration: '5.8s', delay: '0.9s' },
+  { left: '54%', top: '72%', size: '2px', duration: '6.2s', delay: '1.6s' },
+]
 
 const form = reactive({
   loginName: '',
@@ -144,10 +159,27 @@ async function handleSubmit() {
   <div class="login">
     <!-- ============ 左侧：深靛极光叙事区 ============ -->
     <section class="story">
-      <div class="story__aurora" aria-hidden="true"></div>
-      <div class="story__stars" aria-hidden="true"></div>
+      <div class="story__aurora" aria-hidden="true">
+        <span class="story__blob story__blob--violet"></span>
+        <span class="story__blob story__blob--cyan"></span>
+      </div>
+      <div class="story__stars" aria-hidden="true">
+        <span
+          v-for="(star, i) in stars"
+          :key="i"
+          class="story__star"
+          :style="{
+            left: star.left,
+            top: star.top,
+            width: star.size,
+            height: star.size,
+            animationDuration: star.duration,
+            animationDelay: star.delay,
+          }"
+        />
+      </div>
 
-      <div class="story__top">
+      <div class="story__top rise-in" style="--rise-delay: 60ms">
         <span class="story__seal">教</span>
         <span class="story__org">华北理工大学 · 信息管理与信息系统</span>
       </div>
@@ -159,111 +191,122 @@ async function handleSubmit() {
 
         <div class="story__cards">
           <div class="data-card reveal reveal-1">
-            <p class="data-card__label">平均绩点</p>
-            <p class="data-card__value num">
-              3.82 <span class="data-card__trend">↑</span>
-            </p>
-            <svg class="data-card__spark" viewBox="0 0 160 52" fill="none" aria-hidden="true">
-              <defs>
-                <linearGradient id="gpaFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#a79bff" stop-opacity="0.35" />
-                  <stop offset="100%" stop-color="#a79bff" stop-opacity="0.02" />
-                </linearGradient>
-              </defs>
-              <path
-                d="M4,38 C24,26 38,40 56,32 C74,24 88,36 106,26 C124,16 138,26 156,12 L156,52 L4,52 Z"
-                fill="url(#gpaFill)"
-              />
-              <path
-                d="M4,38 C24,26 38,40 56,32 C74,24 88,36 106,26 C124,16 138,26 156,12"
-                stroke="rgba(255,255,255,0.85)"
-                stroke-width="2"
-                stroke-linecap="round"
-              />
-            </svg>
+            <div class="data-card__float data-card__float--1">
+              <p class="data-card__label">平均绩点</p>
+              <p class="data-card__value num">
+                {{ gpaText }} <span class="data-card__trend">↑</span>
+              </p>
+              <svg class="data-card__spark spark spark--gpa" viewBox="0 0 160 52" fill="none" aria-hidden="true">
+                <defs>
+                  <linearGradient id="gpaFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#a79bff" stop-opacity="0.35" />
+                    <stop offset="100%" stop-color="#a79bff" stop-opacity="0.02" />
+                  </linearGradient>
+                </defs>
+                <path
+                  class="spark__area"
+                  d="M4,38 C24,26 38,40 56,32 C74,24 88,36 106,26 C124,16 138,26 156,12 L156,52 L4,52 Z"
+                  fill="url(#gpaFill)"
+                />
+                <path
+                  class="spark__line"
+                  d="M4,38 C24,26 38,40 56,32 C74,24 88,36 106,26 C124,16 138,26 156,12"
+                  stroke="rgba(255,255,255,0.85)"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </div>
           </div>
 
           <div class="data-card reveal reveal-2">
-            <p class="data-card__label">及格率</p>
-            <p class="data-card__value num">
-              96.2% <span class="data-card__trend">↑</span>
-            </p>
-            <svg class="data-card__spark" viewBox="0 0 160 52" fill="none" aria-hidden="true">
-              <polyline
-                points="10,38 38,32 66,34 94,24 122,18 150,8"
-                stroke="#c9bcff"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-              <g fill="#ffffff" stroke="#8b7cff" stroke-width="2">
-                <circle cx="10" cy="38" r="3" />
-                <circle cx="38" cy="32" r="3" />
-                <circle cx="66" cy="34" r="3" />
-                <circle cx="94" cy="24" r="3" />
-                <circle cx="122" cy="18" r="3" />
-                <circle cx="150" cy="8" r="3" />
-              </g>
-            </svg>
+            <div class="data-card__float data-card__float--2">
+              <p class="data-card__label">及格率</p>
+              <p class="data-card__value num">
+                {{ passText }} <span class="data-card__trend">↑</span>
+              </p>
+              <svg class="data-card__spark spark spark--pass" viewBox="0 0 160 52" fill="none" aria-hidden="true">
+                <polyline
+                  class="spark__line"
+                  points="10,38 38,32 66,34 94,24 122,18 150,8"
+                  stroke="#c9bcff"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+                <g class="spark__points" fill="#ffffff" stroke="#8b7cff" stroke-width="2">
+                  <circle cx="10" cy="38" r="3" />
+                  <circle cx="38" cy="32" r="3" />
+                  <circle cx="66" cy="34" r="3" />
+                  <circle cx="94" cy="24" r="3" />
+                  <circle cx="122" cy="18" r="3" />
+                  <circle cx="150" cy="8" r="3" />
+                </g>
+              </svg>
+            </div>
           </div>
 
           <div class="data-card data-card--wide reveal reveal-3">
-            <div class="trend__head">
-              <p class="data-card__label">成绩趋势</p>
-              <p class="trend__range">1月 – 6月</p>
+            <div class="data-card__float data-card__float--3">
+              <div class="trend__head">
+                <p class="data-card__label">成绩趋势</p>
+                <p class="trend__range">1月 – 6月</p>
+              </div>
+              <svg class="trend__chart spark spark--trend" viewBox="0 0 320 126" fill="none" aria-hidden="true">
+                <defs>
+                  <linearGradient id="trendFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#8b7cff" stop-opacity="0.34" />
+                    <stop offset="100%" stop-color="#8b7cff" stop-opacity="0.02" />
+                  </linearGradient>
+                </defs>
+                <g stroke="rgba(255,255,255,0.14)" stroke-dasharray="4 5">
+                  <line x1="34" y1="14" x2="300" y2="14" />
+                  <line x1="34" y1="34" x2="300" y2="34" />
+                  <line x1="34" y1="54" x2="300" y2="54" />
+                  <line x1="34" y1="94" x2="300" y2="94" />
+                </g>
+                <g fill="rgba(232,235,255,0.55)" font-size="10">
+                  <text x="8" y="18">100</text>
+                  <text x="12" y="38">90</text>
+                  <text x="12" y="58">80</text>
+                  <text x="12" y="98">60</text>
+                </g>
+                <path
+                  class="spark__area"
+                  d="M34,74 L87,58 L140,66 L193,42 L246,30 L299,18 L299,94 L34,94 Z"
+                  fill="url(#trendFill)"
+                />
+                <path
+                  class="spark__line"
+                  d="M34,74 L87,58 L140,66 L193,42 L246,30 L299,18"
+                  stroke="#b9adff"
+                  stroke-width="2.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+                <g class="spark__points" fill="#ffffff" stroke="#6a5cf6" stroke-width="2.5">
+                  <circle cx="34" cy="74" r="4" />
+                  <circle cx="87" cy="58" r="4" />
+                  <circle cx="140" cy="66" r="4" />
+                  <circle cx="193" cy="42" r="4" />
+                  <circle cx="246" cy="30" r="4" />
+                  <circle cx="299" cy="18" r="4" />
+                </g>
+                <g fill="rgba(232,235,255,0.6)" font-size="10" text-anchor="middle">
+                  <text x="34" y="116">1月</text>
+                  <text x="87" y="116">2月</text>
+                  <text x="140" y="116">3月</text>
+                  <text x="193" y="116">4月</text>
+                  <text x="246" y="116">5月</text>
+                  <text x="299" y="116">6月</text>
+                </g>
+              </svg>
             </div>
-            <svg class="trend__chart" viewBox="0 0 320 126" fill="none" aria-hidden="true">
-              <defs>
-                <linearGradient id="trendFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#8b7cff" stop-opacity="0.34" />
-                  <stop offset="100%" stop-color="#8b7cff" stop-opacity="0.02" />
-                </linearGradient>
-              </defs>
-              <g stroke="rgba(255,255,255,0.14)" stroke-dasharray="4 5">
-                <line x1="34" y1="14" x2="300" y2="14" />
-                <line x1="34" y1="34" x2="300" y2="34" />
-                <line x1="34" y1="54" x2="300" y2="54" />
-                <line x1="34" y1="94" x2="300" y2="94" />
-              </g>
-              <g fill="rgba(232,235,255,0.55)" font-size="10">
-                <text x="8" y="18">100</text>
-                <text x="12" y="38">90</text>
-                <text x="12" y="58">80</text>
-                <text x="12" y="98">60</text>
-              </g>
-              <path
-                d="M34,74 L87,58 L140,66 L193,42 L246,30 L299,18 L299,94 L34,94 Z"
-                fill="url(#trendFill)"
-              />
-              <path
-                d="M34,74 L87,58 L140,66 L193,42 L246,30 L299,18"
-                stroke="#b9adff"
-                stroke-width="2.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-              <g fill="#ffffff" stroke="#6a5cf6" stroke-width="2.5">
-                <circle cx="34" cy="74" r="4" />
-                <circle cx="87" cy="58" r="4" />
-                <circle cx="140" cy="66" r="4" />
-                <circle cx="193" cy="42" r="4" />
-                <circle cx="246" cy="30" r="4" />
-                <circle cx="299" cy="18" r="4" />
-              </g>
-              <g fill="rgba(232,235,255,0.6)" font-size="10" text-anchor="middle">
-                <text x="34" y="116">1月</text>
-                <text x="87" y="116">2月</text>
-                <text x="140" y="116">3月</text>
-                <text x="193" y="116">4月</text>
-                <text x="246" y="116">5月</text>
-                <text x="299" y="116">6月</text>
-              </g>
-            </svg>
           </div>
         </div>
       </div>
 
-      <div class="story__foot">
+      <div class="story__foot rise-in" style="--rise-delay: 260ms">
         <span>EDUCATION · DATA · FUTURE</span>
         <span class="story__foot-slogan">让每一份努力都被看见</span>
       </div>
@@ -271,7 +314,7 @@ async function handleSubmit() {
 
     <!-- ============ 右侧：玻璃登录卡片 ============ -->
     <section class="auth">
-      <div class="auth-card reveal">
+      <div class="auth-card rise-in stagger" style="--rise-delay: 120ms">
         <div class="auth__badge">
           <el-icon><Reading /></el-icon>
         </div>
@@ -413,17 +456,80 @@ async function handleSubmit() {
     radial-gradient(36% 28% at 18% 78%, rgba(34, 184, 207, 0.22), transparent 70%);
 }
 
+/* 柔光团缓慢漂移呼吸：只动 transform / opacity，周期 24–28s */
+.story__blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(40px);
+  will-change: transform, opacity;
+}
+
+.story__blob--violet {
+  width: 46%;
+  height: 56%;
+  top: -8%;
+  right: -6%;
+  background: radial-gradient(circle, rgba(167, 139, 250, 0.34), transparent 70%);
+  animation: blob-drift-violet 24s ease-in-out infinite;
+}
+
+.story__blob--cyan {
+  width: 42%;
+  height: 52%;
+  bottom: -10%;
+  left: -8%;
+  background: radial-gradient(circle, rgba(34, 184, 207, 0.26), transparent 70%);
+  animation: blob-drift-cyan 28s ease-in-out infinite;
+}
+
+@keyframes blob-drift-violet {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: translate3d(-4%, 6%, 0) scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes blob-drift-cyan {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translate3d(5%, -5%, 0) scale(1.06);
+    opacity: 1;
+  }
+}
+
 .story__stars {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background-image:
-    radial-gradient(1.5px 1.5px at 12% 22%, rgba(255, 255, 255, 0.8), transparent 60%),
-    radial-gradient(1.5px 1.5px at 38% 12%, rgba(255, 255, 255, 0.7), transparent 60%),
-    radial-gradient(2px 2px at 66% 26%, rgba(255, 255, 255, 0.7), transparent 60%),
-    radial-gradient(1.5px 1.5px at 84% 48%, rgba(255, 255, 255, 0.6), transparent 60%),
-    radial-gradient(1.5px 1.5px at 26% 56%, rgba(255, 255, 255, 0.55), transparent 60%),
-    radial-gradient(2px 2px at 54% 72%, rgba(255, 255, 255, 0.5), transparent 60%);
+}
+
+/* 星点缓慢闪烁：纯 opacity 变化，周期 4.6–7.4s，错峰延迟 */
+.story__star {
+  position: absolute;
+  border-radius: 50%;
+  background: #ffffff;
+  opacity: 0.5;
+  animation: star-twinkle ease-in-out infinite;
+  will-change: opacity;
+}
+
+@keyframes star-twinkle {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.85;
+  }
 }
 
 .story__top {
@@ -509,6 +615,104 @@ async function handleSubmit() {
 .data-card--wide {
   grid-column: span 2;
   padding-bottom: 10px;
+}
+
+/* 卡片持续轻柔漂浮：幅度 6px，周期 8s，三张错峰（负延迟错开相位） */
+.data-card__float {
+  display: block;
+  animation: card-float 8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.data-card__float--1 {
+  animation-delay: -1.4s;
+}
+
+.data-card__float--2 {
+  animation-delay: -3.3s;
+}
+
+.data-card__float--3 {
+  animation-delay: -5.1s;
+}
+
+@keyframes card-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+/* 迷你折线：面积先淡入，描边一次性绘制，数据点依次浮现 */
+.spark__area {
+  opacity: 0;
+  animation: area-in 0.9s var(--ease-out) 0.35s forwards;
+}
+
+@keyframes area-in {
+  to {
+    opacity: 1;
+  }
+}
+
+.spark__line {
+  stroke-dasharray: 220;
+  stroke-dashoffset: 220;
+  animation: spark-draw 1.4s var(--ease-out) 0.45s forwards;
+}
+
+.spark--pass .spark__line {
+  stroke-dasharray: 180;
+  stroke-dashoffset: 180;
+}
+
+.spark--trend .spark__line {
+  stroke-dasharray: 320;
+  stroke-dashoffset: 320;
+}
+
+@keyframes spark-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.spark__points circle {
+  opacity: 0;
+  animation: point-in 0.3s var(--ease-out) forwards;
+}
+
+.spark__points circle:nth-child(1) {
+  animation-delay: 0.72s;
+}
+
+.spark__points circle:nth-child(2) {
+  animation-delay: 0.8s;
+}
+
+.spark__points circle:nth-child(3) {
+  animation-delay: 0.88s;
+}
+
+.spark__points circle:nth-child(4) {
+  animation-delay: 0.96s;
+}
+
+.spark__points circle:nth-child(5) {
+  animation-delay: 1.04s;
+}
+
+.spark__points circle:nth-child(6) {
+  animation-delay: 1.12s;
+}
+
+@keyframes point-in {
+  to {
+    opacity: 1;
+  }
 }
 
 .data-card__label {
@@ -612,6 +816,23 @@ async function handleSubmit() {
   box-shadow:
     0 14px 28px -12px rgba(91, 108, 245, 0.7),
     inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  animation: badge-breathe 5.5s ease-in-out infinite;
+}
+
+@keyframes badge-breathe {
+  0%,
+  100% {
+    box-shadow:
+      0 14px 28px -12px rgba(91, 108, 245, 0.7),
+      inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    filter: brightness(1);
+  }
+  50% {
+    box-shadow:
+      0 16px 36px -10px rgba(91, 108, 245, 0.85),
+      inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    filter: brightness(1.07);
+  }
 }
 
 .auth__title {
@@ -654,7 +875,15 @@ async function handleSubmit() {
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+  transition:
+    background var(--dur-mid) var(--ease-soft),
+    color var(--dur-mid) var(--ease-soft),
+    box-shadow var(--dur-mid) var(--ease-soft),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.role-switch__item:hover:not(.is-active) {
+  background: rgba(91, 91, 240, 0.08);
 }
 
 .role-switch__item .el-icon {
@@ -665,6 +894,7 @@ async function handleSubmit() {
   background: var(--grad-primary);
   color: #ffffff;
   box-shadow: 0 8px 18px -8px rgba(91, 108, 245, 0.65);
+  transform: scale(0.97);
 }
 
 /* 表单 */
@@ -676,6 +906,15 @@ async function handleSubmit() {
   padding: 4px 12px;
   border-radius: 14px;
   background: rgba(247, 248, 253, 0.9);
+  transition:
+    box-shadow var(--dur-mid) var(--ease-out),
+    background-color var(--dur-mid) var(--ease-out);
+}
+
+.login-form :deep(.el-input__wrapper.is-focus) {
+  box-shadow:
+    0 0 0 1px rgba(91, 108, 245, 0.55),
+    0 12px 26px -16px rgba(91, 108, 245, 0.6);
 }
 
 .auth__row {
@@ -703,6 +942,17 @@ async function handleSubmit() {
   height: 46px;
   font-size: 15px;
   letter-spacing: 0.16em;
+  transition:
+    transform var(--dur-mid) var(--ease-out),
+    box-shadow var(--dur-mid) var(--ease-out);
+}
+
+.auth__submit:hover {
+  transform: scale(1.02);
+}
+
+.auth__submit:active {
+  transform: scale(0.98);
 }
 
 .auth__divider {
@@ -762,13 +1012,17 @@ async function handleSubmit() {
   text-align: center;
   color: var(--ink-2);
   cursor: pointer;
-  transition: border-color 0.18s ease, background-color 0.18s ease;
+  transition:
+    border-color 0.18s ease,
+    background-color 0.18s ease,
+    transform var(--dur-fast) var(--ease-out);
 }
 
 .auth__demo-chip:hover {
   border-color: var(--jade);
   background: var(--jade-soft);
   color: var(--jade-strong);
+  transform: translateY(-2px);
 }
 
 /* ============ 信任标识 ============ */

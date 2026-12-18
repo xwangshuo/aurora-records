@@ -10,9 +10,9 @@ const router = useRouter()
     <div class="nf__blob nf__blob--violet" aria-hidden="true"></div>
     <div class="nf__blob nf__blob--cyan" aria-hidden="true"></div>
 
-    <div class="nf__sheet reveal">
+    <div class="nf__sheet rise-in">
       <div class="nf__code-wrap">
-        <p class="nf__code num"><span class="grad-text">404</span></p>
+        <p class="nf__code num"><span class="grad-text gradient-flow">404</span></p>
         <el-icon class="nf__code-icon"><Search /></el-icon>
       </div>
 
@@ -52,6 +52,7 @@ const router = useRouter()
   border-radius: 50%;
   filter: blur(40px);
   pointer-events: none;
+  will-change: transform, opacity;
 }
 
 .nf__blob--violet {
@@ -60,6 +61,7 @@ const router = useRouter()
   top: -120px;
   right: -80px;
   background: radial-gradient(circle, rgba(139, 124, 255, 0.38), transparent 70%);
+  animation: nf-drift-violet 24s ease-in-out infinite;
 }
 
 .nf__blob--cyan {
@@ -68,6 +70,31 @@ const router = useRouter()
   bottom: -110px;
   left: -70px;
   background: radial-gradient(circle, rgba(34, 211, 238, 0.3), transparent 70%);
+  animation: nf-drift-cyan 28s ease-in-out infinite;
+}
+
+@keyframes nf-drift-violet {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: translate3d(-5%, 7%, 0) scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes nf-drift-cyan {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translate3d(6%, -6%, 0) scale(1.06);
+    opacity: 1;
+  }
 }
 
 .nf__sheet {
@@ -122,6 +149,17 @@ const router = useRouter()
   align-items: center;
   gap: 10px;
   margin-top: 26px;
+}
+
+.nf__actions .el-button {
+  transition:
+    transform var(--dur-mid) var(--ease-out),
+    box-shadow var(--dur-mid) var(--ease-out),
+    color var(--dur-fast) ease;
+}
+
+.nf__actions .el-button:hover {
+  transform: translateY(-1px);
 }
 
 .nf__rule {

@@ -20,6 +20,7 @@ import {
   Tickets,
 } from '@element-plus/icons-vue'
 import { courseApi, scheduleApi } from '@/api'
+import { useCountUp } from '@/composables/useCountUp'
 import type { Course, ScheduleSlotInput } from '@/types'
 
 const loading = ref(false)
@@ -124,6 +125,12 @@ const totalHours = computed(() =>
 const maxCredit = computed(() =>
   allCourses.value.reduce((max, item) => Math.max(max, Number(item.credit || 0)), 0),
 )
+
+/* 极光动效 · KPI 数字滚动：数据就绪前显示占位符，到达后从 0 缓动到目标值 */
+const totalCourseText = useCountUp(() => (statsReady.value ? allCourses.value.length : null))
+const totalCreditText = useCountUp(() => (statsReady.value ? totalCredit.value : null), { decimals: 1, trimZeros: true })
+const totalHoursText = useCountUp(() => (statsReady.value ? totalHours.value : null))
+const maxCreditText = useCountUp(() => (statsReady.value ? maxCredit.value : null), { decimals: 1, trimZeros: true })
 
 const hasFilter = computed(() => Boolean(query.keyword))
 
@@ -369,7 +376,7 @@ onMounted(() => {
 
 <template>
   <div class="app-page">
-    <header class="page-head">
+    <header class="page-head rise-in">
       <div class="page-head__main">
         <span class="eyebrow-line">学籍档案 · 课程管理</span>
         <h1 class="page-head__title">课程管理</h1>
@@ -388,7 +395,7 @@ onMounted(() => {
         <div class="metric__body">
           <div class="metric__top"><span class="metric__label">课程总数</span></div>
           <div class="metric__value num">
-            {{ statsReady ? allCourses.length : '—'
+            {{ totalCourseText
             }}<span v-if="statsReady" class="metric__unit">门</span>
           </div>
           <div class="metric__note">课程库全量清单</div>
@@ -399,7 +406,7 @@ onMounted(() => {
         <div class="metric__body">
           <div class="metric__top"><span class="metric__label">总学分</span></div>
           <div class="metric__value num">
-            {{ statsReady ? formatCredit(totalCredit) : '—'
+            {{ totalCreditText
             }}<span v-if="statsReady" class="metric__unit">分</span>
           </div>
           <div class="metric__note">全部课程学分之和</div>
@@ -410,7 +417,7 @@ onMounted(() => {
         <div class="metric__body">
           <div class="metric__top"><span class="metric__label">总学时</span></div>
           <div class="metric__value num">
-            {{ statsReady ? totalHours : '—'
+            {{ totalHoursText
             }}<span v-if="statsReady" class="metric__unit">学时</span>
           </div>
           <div class="metric__note">全部课程计划学时之和</div>
@@ -421,7 +428,7 @@ onMounted(() => {
         <div class="metric__body">
           <div class="metric__top"><span class="metric__label">最高学分</span></div>
           <div class="metric__value num">
-            {{ statsReady ? formatCredit(maxCredit) : '—'
+            {{ maxCreditText
             }}<span v-if="statsReady" class="metric__unit">分 / 门</span>
           </div>
           <div class="metric__note">单门课程的最高学分数</div>
@@ -471,8 +478,13 @@ onMounted(() => {
     </div>
 
     <template v-else>
-      <div v-loading="loading" class="course-grid">
-        <article v-for="(row, index) in list" :key="row.courseId" class="course-card">
+      <div v-loading="loading" class="course-grid stagger">
+        <article
+          v-for="(row, index) in list"
+          :key="row.courseId"
+          class="course-card sheen"
+          :style="{ '--card-delay': `${Math.min(index, 8) * 55}ms` }"
+        >
           <div class="course-card__head">
             <span class="course-card__icon" :class="cardGradient(index)">
               <el-icon :size="26"><component :is="cardIcon(index)" /></el-icon>
@@ -508,7 +520,7 @@ onMounted(() => {
             <div class="course-card__credit-top">
               <span class="score-bar">
                 <span
-                  class="score-bar__fill"
+                  class="score-bar__fill bar-fill"
                   :style="{ width: creditBarWidth(row.credit) }"
                 />
               </span>
@@ -749,6 +761,8 @@ onMounted(() => {
 }
 
 .course-card {
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -765,6 +779,31 @@ onMounted(() => {
 .course-card:hover {
   box-shadow: var(--shadow-2), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   transform: translateY(-2px);
+}
+
+/* 图标块反馈：卡片悬浮时轻微放大并旋转小角度 */
+.course-card__icon {
+  transition: transform 200ms var(--ease-out);
+}
+
+.course-card:hover .course-card__icon {
+  transform: scale(1.08) rotate(-3deg);
+}
+
+/* 学分渐变条入场：从 0 生长到目标宽度 */
+@keyframes bar-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.bar-fill {
+  transform-origin: left center;
+  animation: bar-grow-x 0.7s var(--ease-out) both;
+  animation-delay: calc(var(--card-delay, 0ms) + 130ms);
 }
 
 .course-card__head {

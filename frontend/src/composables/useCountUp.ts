@@ -26,6 +26,8 @@ export interface CountUpOptions {
   suffix?: string
   /** 千分位分隔，默认 false */
   separator?: boolean
+  /** 去掉小数末尾多余的 0（如 28.0 → 28、4.50 → 4.5），默认 false */
+  trimZeros?: boolean
   /** 无数据时占位符，默认「—」 */
   placeholder?: string
 }
@@ -39,8 +41,14 @@ function easeOutCubic(t: number): number {
   return 1 - Math.pow(1 - t, 3)
 }
 
-function formatValue(value: number, opts: Required<Pick<CountUpOptions, 'decimals' | 'prefix' | 'suffix' | 'separator'>>): string {
-  const fixed = value.toFixed(opts.decimals)
+function formatValue(
+  value: number,
+  opts: Required<Pick<CountUpOptions, 'decimals' | 'prefix' | 'suffix' | 'separator' | 'trimZeros'>>,
+): string {
+  let fixed = value.toFixed(opts.decimals)
+  if (opts.trimZeros && fixed.includes('.')) {
+    fixed = fixed.replace(/\.?0+$/, '')
+  }
   let body = fixed
   if (opts.separator) {
     const [intPart, frac] = fixed.split('.')
@@ -60,7 +68,7 @@ export function useCountUp(
   const suffix = options.suffix ?? ''
   const separator = options.separator ?? false
   const placeholder = options.placeholder ?? '—'
-  const fmt = { decimals, prefix, suffix, separator }
+  const fmt = { decimals, prefix, suffix, separator, trimZeros: options.trimZeros ?? false }
 
   const read = (): number | null => {
     const raw = source()

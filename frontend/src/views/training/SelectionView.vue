@@ -16,6 +16,7 @@ import {
   Tickets,
 } from '@element-plus/icons-vue'
 import { selectionApi } from '@/api'
+import { useCountUp } from '@/composables/useCountUp'
 import type { AvailableCourse, MySelection } from '@/types'
 
 const myLoading = ref(false)
@@ -56,6 +57,12 @@ const selectedCredit = computed(() =>
 const selectedCreditText = computed(() => formatCredit(selectedCredit.value))
 const planSelectedCount = computed(() => my.value.filter((item) => item.inPlan).length)
 const gradedCount = computed(() => my.value.filter((item) => item.hasMark).length)
+
+/* 极光动效 · KPI 数字滚动：挂载后从 0 缓动到目标值 */
+const selectedCountText = useCountUp(() => selectedCount.value)
+const selectedCreditUpText = useCountUp(() => selectedCredit.value, { decimals: 1, trimZeros: true })
+const planSelectedText = useCountUp(() => planSelectedCount.value)
+const gradedText = useCountUp(() => gradedCount.value)
 const planSelectedPercent = computed(() =>
   selectedCount.value === 0
     ? 0
@@ -183,7 +190,7 @@ onMounted(refreshAll)
 
 <template>
   <div class="app-page">
-    <header class="page-head">
+    <header class="page-head rise-in">
       <div class="page-head__main">
         <span class="eyebrow-line">学籍档案 · 选课</span>
         <h1 class="page-head__title">选课中心</h1>
@@ -208,7 +215,7 @@ onMounted(refreshAll)
         <div class="metric__body">
           <div class="metric__top"><span class="metric__label">已选门数</span></div>
           <div class="metric__value num">
-            {{ selectedCount }}<span class="metric__unit">门</span>
+            {{ selectedCountText }}<span class="metric__unit">门</span>
           </div>
           <div class="metric__note">计划内 {{ planSelectedCount }} 门</div>
         </div>
@@ -218,7 +225,7 @@ onMounted(refreshAll)
         <div class="metric__body">
           <div class="metric__top"><span class="metric__label">已选学分</span></div>
           <div class="metric__value num">
-            {{ selectedCreditText }}<span class="metric__unit">学分</span>
+            {{ selectedCreditUpText }}<span class="metric__unit">学分</span>
           </div>
           <div class="metric__note">按已选课程合计</div>
         </div>
@@ -228,7 +235,7 @@ onMounted(refreshAll)
         <div class="metric__body">
           <div class="metric__top"><span class="metric__label">计划内已选</span></div>
           <div class="metric__value num">
-            {{ planSelectedCount }}<span class="metric__unit">门</span>
+            {{ planSelectedText }}<span class="metric__unit">门</span>
           </div>
           <div class="metric__note">占已选 {{ planSelectedPercent }}%</div>
         </div>
@@ -238,7 +245,7 @@ onMounted(refreshAll)
         <div class="metric__body">
           <div class="metric__top"><span class="metric__label">已出分门数</span></div>
           <div class="metric__value num">
-            {{ gradedCount }}<span class="metric__unit">门</span>
+            {{ gradedText }}<span class="metric__unit">门</span>
           </div>
           <div class="metric__note">已出分课程不可退选</div>
         </div>
@@ -246,7 +253,7 @@ onMounted(refreshAll)
     </section>
 
     <div class="selection-grid">
-      <section class="panel panel--flush reveal reveal-1">
+      <section class="panel panel--flush rise-in" style="--rise-delay: 60ms">
         <div class="panel__head">
           <div class="panel__titles">
             <h2 class="panel__title">已选课程</h2>
@@ -273,11 +280,12 @@ onMounted(refreshAll)
           />
 
           <template v-else-if="sortedMy.length > 0">
-            <div class="sel-list">
+            <div class="sel-list stagger">
               <article
                 v-for="(row, index) in sortedMy"
                 :key="row.courseId"
-                class="sel-card"
+                class="sel-card sheen"
+                :style="{ '--card-delay': `${Math.min(index, 11) * 55}ms` }"
               >
                 <span class="sel-card__icon" :class="cardGradient(index)">
                   <el-icon :size="22"><component :is="cardIcon(index)" /></el-icon>
@@ -349,7 +357,7 @@ onMounted(refreshAll)
         </div>
       </section>
 
-      <section class="panel panel--flush reveal reveal-1">
+      <section class="panel panel--flush rise-in" style="--rise-delay: 130ms">
         <div class="panel__head">
           <div class="panel__titles">
             <h2 class="panel__title">可选课程</h2>
@@ -371,11 +379,12 @@ onMounted(refreshAll)
           />
 
           <template v-else-if="sortedAvailable.length > 0">
-            <div class="sel-list">
+            <div class="sel-list stagger">
               <article
                 v-for="(row, index) in sortedAvailable"
                 :key="row.courseId"
-                class="sel-card"
+                class="sel-card sheen"
+                :style="{ '--card-delay': `${Math.min(index, 11) * 55}ms` }"
                 @dblclick="handleSelect(row)"
               >
                 <span class="sel-card__icon" :class="cardGradient(index)">
@@ -468,6 +477,8 @@ onMounted(refreshAll)
 }
 
 .sel-card {
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -484,6 +495,24 @@ onMounted(refreshAll)
 .sel-card:hover {
   box-shadow: var(--glow-soft), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   transform: translateY(-1px);
+}
+
+/* 图标块反馈：卡片悬浮时轻微放大并旋转小角度 */
+.sel-card__icon {
+  transition: transform 200ms var(--ease-out);
+}
+
+.sel-card:hover .sel-card__icon {
+  transform: scale(1.08) rotate(-3deg);
+}
+
+/* 选课 / 退选按钮反馈 */
+.sel-card__action .el-button {
+  transition: color 0.18s var(--ease-out), transform 0.16s var(--ease-out);
+}
+
+.sel-card__action .el-button:active {
+  transform: scale(0.94);
 }
 
 .sel-card__icon {
