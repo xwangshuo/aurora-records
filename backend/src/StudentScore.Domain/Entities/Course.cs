@@ -18,6 +18,10 @@ public class Course
     [SugarColumn(ColumnName = "Credit", DecimalDigits = 2)]
     public decimal? Credit { get; set; }
 
+    /// <summary>课程容量上限；NULL 表示不限容量。</summary>
+    [SugarColumn(ColumnName = "Capacity", IsNullable = true)]
+    public int? Capacity { get; set; }
+
     [SugarColumn(IsIgnore = true)]
     public List<Mark> MarkList { get; set; } = [];
 }

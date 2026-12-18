@@ -180,7 +180,8 @@ function Invoke-DatabaseScripts {
     $scripts = @(
         '01_create_database.sql',
         '02_init_data.sql',
-        '03_course_schedule.sql'
+        '03_course_schedule.sql',
+        '04_academic_upgrade.sql'
     )
 
     foreach ($scriptName in $scripts) {

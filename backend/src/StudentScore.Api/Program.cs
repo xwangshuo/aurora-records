@@ -39,6 +39,10 @@ builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<StudentProfileService>();
 builder.Services.AddScoped<CourseStatsService>();
 builder.Services.AddScoped<MarkRosterService>();
+builder.Services.AddScoped<SearchService>();
+builder.Services.AddScoped<AnnouncementService>();
+builder.Services.AddScoped<SettingsService>();
+builder.Services.AddScoped<AuditService>();
 
 builder.Services
     .AddControllers()
@@ -103,6 +107,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<IScoreNotificationPublisher, SignalRScoreNotifier>();
+builder.Services.AddSingleton<IAnnouncementPublisher, SignalRAnnouncementNotifier>();
 builder.Services.AddCors(options =>
     // 仅放行前端开发地址；生产部署时需按实际域名在此补充（或改为从配置读取）。
     options.AddDefaultPolicy(policy => policy
@@ -116,6 +121,9 @@ app.UseMiddleware<ExceptionMiddleware>();
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
+
+// 写操作审计：记录登录与所有 POST/PUT/DELETE 请求（放在鉴权之后、控制器之前，可读取当前用户声明）。
+app.UseMiddleware<AuditLogMiddleware>();
 
 app.MapControllers();
 app.MapHub<NotificationHub>("/hubs/notification");

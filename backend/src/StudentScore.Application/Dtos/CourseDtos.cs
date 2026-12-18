@@ -18,6 +18,10 @@ public sealed class CreateCourseRequest
     [Required(ErrorMessage = "请输入学分。")]
     [Range(0, 100, ErrorMessage = "学分必须在 0~100 之间。")]
     public decimal? Credit { get; set; }
+
+    /// <summary>课程容量上限；null 表示不限容量。</summary>
+    [Range(1, 1000, ErrorMessage = "课程容量必须在 1~1000 之间，留空表示不限。")]
+    public int? Capacity { get; set; }
 }
 
 public sealed class UpdateCourseRequest
@@ -33,6 +37,10 @@ public sealed class UpdateCourseRequest
     [Required(ErrorMessage = "请输入学分。")]
     [Range(0, 100, ErrorMessage = "学分必须在 0~100 之间。")]
     public decimal? Credit { get; set; }
+
+    /// <summary>课程容量上限；null 表示不限容量。</summary>
+    [Range(1, 1000, ErrorMessage = "课程容量必须在 1~1000 之间，留空表示不限。")]
+    public int? Capacity { get; set; }
 }
 
 public sealed class CourseDto
@@ -44,4 +52,7 @@ public sealed class CourseDto
     public int? Hours { get; set; }
 
     public decimal? Credit { get; set; }
+
+    /// <summary>课程容量上限；null 表示不限容量。</summary>
+    public int? Capacity { get; set; }
 }

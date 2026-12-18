@@ -262,3 +262,53 @@ public sealed class DashboardCounts
 
     public decimal AverageScore { get; set; }
 }
+
+/* ===================== 全局搜索读模型 ===================== */
+
+/// <summary>全局搜索：学生命中行。</summary>
+public sealed class SearchStudentRow
+{
+    public string Sno { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    public string? MajorName { get; set; }
+}
+
+/// <summary>全局搜索：课程命中行（含容量与已选人数）。</summary>
+public sealed class SearchCourseRow
+{
+    public string CourseID { get; set; } = string.Empty;
+
+    public string CourseName { get; set; } = string.Empty;
+
+    public int? Hours { get; set; }
+
+    public decimal? Credit { get; set; }
+
+    public int? Capacity { get; set; }
+
+    public int EnrolledCount { get; set; }
+}
+
+/// <summary>全局搜索：专业命中行。</summary>
+public sealed class SearchMajorRow
+{
+    public string MajorID { get; set; } = string.Empty;
+
+    public string MajorName { get; set; } = string.Empty;
+}
+
+/// <summary>全局搜索：账号命中行。</summary>
+public sealed class SearchUserRow
+{
+    public long UserID { get; set; }
+
+    public string LoginName { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    public string RoleName { get; set; } = string.Empty;
+
+    public bool IsAvailable { get; set; }
+}

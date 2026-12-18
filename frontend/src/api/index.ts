@@ -1,6 +1,9 @@
 import http, { request } from './http'
 import { filenameFromDisposition } from '@/utils/download'
 import type {
+  AnnouncementInput,
+  AnnouncementItem,
+  AuditLogItem,
   AvailableCourse,
   Course,
   CourseAnalysis,
@@ -17,6 +20,9 @@ import type {
   PagedResult,
   RosterImportResult,
   ScheduleSlotInput,
+  SearchResponse,
+  SelectionRules,
+  SystemSettings,
   Timetable,
   CourseSchedule,
   StudentItem,
@@ -84,10 +90,17 @@ export const courseApi = {
   list: (params: { page: number; pageSize: number; keyword?: string }) =>
     request<PagedResult<Course>>(http.get('/course/list', { params })),
   all: () => request<Course[]>(http.get('/course/all')),
-  create: (data: { courseId?: string; courseName: string; hours: number; credit: number }) =>
-    request<string>(http.post('/course', data)),
-  update: (id: string, data: { courseName: string; hours: number; credit: number }) =>
-    request<null>(http.put(`/course/${id}`, data)),
+  create: (data: {
+    courseId?: string
+    courseName: string
+    hours: number
+    credit: number
+    capacity?: number | null
+  }) => request<string>(http.post('/course', data)),
+  update: (
+    id: string,
+    data: { courseName: string; hours: number; credit: number; capacity?: number | null },
+  ) => request<null>(http.put(`/course/${id}`, data)),
   remove: (id: string) => request<null>(http.delete(`/course/${id}`)),
 }
 
@@ -118,6 +131,7 @@ export const trainingPlanApi = {
 export const selectionApi = {
   my: () => request<MySelection[]>(http.get('/course-selection/my')),
   available: () => request<AvailableCourse[]>(http.get('/course-selection/available')),
+  rules: () => request<SelectionRules>(http.get('/course-selection/rules')),
   select: (courseId: string) => request<null>(http.post('/course-selection', { courseId })),
   unselect: (courseId: string) => request<null>(http.delete(`/course-selection/${courseId}`)),
 }
@@ -195,6 +209,54 @@ export const dashboardApi = {
   courseAnalysis: () => request<CourseAnalysis[]>(http.get('/dashboard/course-analysis')),
   /** 学业洞察：优秀学生、预警名单、专业统计、待录课程、学业状态分布 */
   insights: () => request<DashboardInsights>(http.get('/dashboard/insights')),
+}
+
+/** 全局搜索：按当前登录角色聚合检索学生、课程、专业、账号、成绩与公告 */
+export const searchApi = {
+  search: (keyword: string, limit = 5) =>
+    request<SearchResponse>(http.get('/search', { params: { keyword, limit } })),
+}
+
+/** 教务公告：全员可读已发布公告，管理员维护全部公告 */
+export const announcementApi = {
+  /** 已发布且当前角色可见的公告（分页） */
+  list: (params: { page: number; pageSize: number; keyword?: string; category?: string }) =>
+    request<PagedResult<AnnouncementItem>>(http.get('/announcement/list', { params })),
+  /** 管理视图：全部状态（草稿/已发布/已撤回），仅管理员 */
+  manage: (params: {
+    page: number
+    pageSize: number
+    keyword?: string
+    category?: string
+    status?: string
+  }) => request<PagedResult<AnnouncementItem>>(http.get('/announcement/manage', { params })),
+  detail: (id: number) => request<AnnouncementItem>(http.get(`/announcement/${id}`)),
+  latest: (limit = 5) =>
+    request<AnnouncementItem[]>(http.get('/announcement/latest', { params: { limit } })),
+  create: (data: AnnouncementInput) => request<number>(http.post('/announcement', data)),
+  update: (id: number, data: AnnouncementInput) =>
+    request<null>(http.put(`/announcement/${id}`, data)),
+  publish: (id: number) => request<null>(http.post(`/announcement/${id}/publish`)),
+  withdraw: (id: number) => request<null>(http.post(`/announcement/${id}/withdraw`)),
+  remove: (id: number) => request<null>(http.delete(`/announcement/${id}`)),
+}
+
+/** 教务设置（管理员）：当前学期、选课时间窗口、选课学分上限 */
+export const settingsApi = {
+  get: () => request<SystemSettings>(http.get('/settings')),
+  update: (data: SystemSettings) => request<null>(http.put('/settings', data)),
+}
+
+/** 操作日志（管理员） */
+export const auditApi = {
+  list: (params: {
+    page: number
+    pageSize: number
+    keyword?: string
+    success?: boolean | null
+    from?: string
+    to?: string
+  }) => request<PagedResult<AuditLogItem>>(http.get('/audit/list', { params })),
 }
 
 export type { NameValue }
