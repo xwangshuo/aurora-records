@@ -1,12 +1,37 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import type { Component } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowRight, Document, EditPen, Refresh, School } from '@element-plus/icons-vue'
+import {
+  AlarmClock,
+  ArrowRight,
+  Calendar,
+  CreditCard,
+  DataAnalysis,
+  Document,
+  EditPen,
+  Medal,
+  Notebook,
+  Refresh,
+  School,
+  Tickets,
+  Trophy,
+  UserFilled,
+} from '@element-plus/icons-vue'
 import * as echarts from 'echarts/core'
-import { BarChart, LineChart, PieChart } from 'echarts/charts'
+import { LineChart, PieChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, TitleComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import type { EChartsType } from 'echarts/core'
+import {
+  AURORA,
+  AURORA_SERIES,
+  areaFill,
+  axisStyle,
+  glowLinePoint,
+  glowLineStyle,
+  tooltipStyle,
+} from '../utils/auroraChart'
 import { dashboardApi, studentApi } from '../api'
 import { useUserStore } from '../stores/user'
 import type {
@@ -32,7 +57,6 @@ const majorWrapEl = ref<HTMLDivElement>()
 const distributionWrapEl = ref<HTMLDivElement>()
 
 echarts.use([
-  BarChart,
   LineChart,
   PieChart,
   GridComponent,
@@ -50,12 +74,6 @@ const isStudent = computed(() => userStore.isStudent)
 const isTeacher = computed(() => userStore.isTeacher)
 const showInsights = computed(() => !isStudent.value)
 
-const pageTitle = computed(() => {
-  if (isStudent.value) return '我的学业'
-  if (isTeacher.value) return '成绩工作台'
-  return '教务总览'
-})
-
 const pageDesc = computed(() => {
   if (isStudent.value) return '学分、绩点、排名与每一门课的去向，都在这一页如实记录。'
   if (isTeacher.value) return '课程出分进度、成绩结构与需要关注的学生，一屏掌握。'
@@ -68,6 +86,15 @@ const eyebrow = computed(() => {
   return 'ACADEMIC REGISTRY'
 })
 
+const greeting = computed(() => {
+  const hour = new Date().getHours()
+  if (hour < 6) return '夜深了'
+  if (hour < 12) return '上午好'
+  if (hour < 14) return '中午好'
+  if (hour < 18) return '下午好'
+  return '晚上好'
+})
+
 const today = computed(() =>
   new Date().toLocaleDateString('zh-CN', {
     year: 'numeric',
@@ -77,73 +104,151 @@ const today = computed(() =>
   }),
 )
 
-const metrics = computed(() => {
+/* ------------------------------ KPI 指标卡 ------------------------------ */
+
+type MetricTone = 'is-violet' | 'is-pink' | 'is-cyan' | 'is-mint' | 'is-amber'
+
+interface MetricDelta {
+  tone: 'up' | 'down' | 'flat'
+  text: string
+}
+
+interface MetricItem {
+  label: string
+  value: string
+  unit: string
+  note: string
+  icon: string
+  tone: MetricTone
+  delta?: MetricDelta
+}
+
+const iconMap: Record<string, Component> = {
+  students: UserFilled,
+  courses: Notebook,
+  selections: Tickets,
+  average: DataAnalysis,
+  pending: AlarmClock,
+  gpa: Medal,
+  credit: CreditCard,
+  rank: Trophy,
+}
+
+const metrics = computed<MetricItem[]>(() => {
   if (isStudent.value) {
     const academic = profile.value?.academic
     if (!academic) return []
+    const scoreUp = academic.averageScore >= 60
+    const gpaUp = academic.averageGradePoint >= 3
+    const rankTop =
+      academic.majorRank > 0 && academic.majorSize > 0 && academic.majorRank / academic.majorSize <= 0.3
     return [
       {
         label: '平均分',
         value: fmtScore(academic.averageScore),
         unit: '分',
         note: `已出分 ${academic.gradedCount} 门`,
+        icon: 'average',
+        tone: 'is-violet',
+        delta: scoreUp
+          ? { tone: 'up', text: '达标' }
+          : { tone: 'down', text: '待提升' },
       },
       {
         label: '平均绩点',
         value: fmtPoint(academic.averageGradePoint),
         unit: '',
         note: '五分制 · 按学分加权',
+        icon: 'gpa',
+        tone: 'is-cyan',
+        delta: gpaUp
+          ? { tone: 'up', text: '优良' }
+          : { tone: 'flat', text: '积累中' },
       },
       {
         label: '已获学分',
         value: fmtNumber(academic.earnedCredit),
         unit: '分',
         note: `计划 ${fmtNumber(academic.totalCredit)} 分`,
+        icon: 'credit',
+        tone: 'is-mint',
+        delta: { tone: 'flat', text: `进度 ${progressRatio(academic.earnedCredit, academic.totalCredit)}%` },
       },
       {
         label: '专业排名',
         value: academic.majorRank > 0 ? `${academic.majorRank}` : '—',
         unit: academic.majorRank > 0 ? `/ ${academic.majorSize}` : '',
         note: academic.majorRank > 0 ? profile.value?.student.majorName ?? '' : '暂无可排名成绩',
+        icon: 'rank',
+        tone: 'is-amber',
+        delta:
+          academic.majorRank > 0
+            ? rankTop
+              ? { tone: 'up', text: '前列' }
+              : { tone: 'flat', text: '追赶中' }
+            : undefined,
       },
     ]
   }
 
   const data = overview.value
   if (!data) return []
+  const avgUp = data.averageScore >= 60
   return [
     {
       label: '在册学生',
       value: fmtInt(data.studentCount),
       unit: '人',
       note: `覆盖 ${data.majorCount} 个专业`,
+      icon: 'students',
+      tone: 'is-cyan',
     },
     {
       label: '开设课程',
       value: fmtInt(data.courseCount),
       unit: '门',
       note: `授课教师 ${data.teacherCount} 位`,
+      icon: 'courses',
+      tone: 'is-violet',
     },
     {
       label: '选课记录',
       value: fmtInt(data.selectionCount),
       unit: '条',
       note: `已出分 ${fmtInt(data.gradedCount)} 条`,
+      icon: 'selections',
+      tone: 'is-pink',
     },
     {
       label: '全校平均分',
       value: fmtScore(data.averageScore),
       unit: '分',
       note: '按已出分成绩计算',
+      icon: 'average',
+      tone: 'is-mint',
+      delta: avgUp
+        ? { tone: 'up', text: '达标' }
+        : { tone: 'down', text: '待提升' },
     },
     {
       label: '待录成绩',
       value: fmtInt(pendingTotal.value),
       unit: '人次',
       note: pendingTotal.value > 0 ? '存在未出分课程' : '本学期已全部出分',
+      icon: 'pending',
+      tone: 'is-amber',
+      delta: pendingTotal.value > 0
+        ? { tone: 'down', text: '待录' }
+        : { tone: 'flat', text: '已清' },
     },
   ]
 })
+
+function deltaClass(tone: 'up' | 'down' | 'flat'): string {
+  if (tone === 'down') return 'metric__delta is-down'
+  if (tone === 'flat') return 'metric__delta is-flat'
+  return 'metric__delta'
+}
 
 const pendingTotal = computed(() =>
   (insights.value?.ungradedCourses ?? []).reduce((sum, item) => sum + item.ungradedCount, 0),
@@ -179,6 +284,33 @@ function standingColor(name: string): string {
   return standingColors[name] ?? 'var(--ink-3)'
 }
 
+/* ------------------------------ 环形图图例 ------------------------------ */
+
+const bandPalette: Record<string, string> = {
+  优秀: AURORA.emerald,
+  良好: AURORA.violet,
+  中等: AURORA.blue,
+  及格: AURORA.amber,
+  不及格: AURORA.red,
+}
+
+function bandColor(name: string, index: number): string {
+  return bandPalette[name] ?? AURORA_SERIES[index % AURORA_SERIES.length]
+}
+
+const donutLegend = computed(() => {
+  const bands = charts.value?.scoreDistribution ?? []
+  const total = bands.reduce((sum, band) => sum + band.value, 0)
+  return bands.map((band, index) => ({
+    name: band.name,
+    value: band.value,
+    pct: total ? Math.round((band.value / total) * 100) : 0,
+    color: bandColor(band.name, index),
+  }))
+})
+
+/* ------------------------------ 格式化工具 ------------------------------ */
+
 function fmtInt(value: number | null | undefined): string {
   return Number(value ?? 0).toLocaleString('zh-CN')
 }
@@ -207,23 +339,7 @@ function progressRatio(graded: number, total: number): number {
   return Math.min(100, Math.round((graded / total) * 100))
 }
 
-function cssToken(name: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-}
-
-function chartText() {
-  return {
-    ink: cssToken('--ink'),
-    ink2: cssToken('--ink-2'),
-    ink3: cssToken('--ink-3'),
-    line: cssToken('--hairline'),
-    jade: cssToken('--jade'),
-    brass: cssToken('--brass'),
-    seal: cssToken('--seal'),
-    ok: cssToken('--ok'),
-    font: cssToken('--font-sans'),
-  }
-}
+/* ------------------------------ 数据加载 ------------------------------ */
 
 async function load(): Promise<void> {
   loading.value = true
@@ -267,75 +383,54 @@ function renderCharts(): void {
       majorChart = echarts.init(majorWrapEl.value)
       resizeObserver?.observe(majorWrapEl.value)
     }
-    const tone = chartText()
     majorChart.setOption(
       {
         animationDuration: 700,
-        grid: { left: 6, right: 10, top: 44, bottom: 4, containLabel: true },
-        tooltip: {
-          trigger: 'axis',
-          axisPointer: { type: 'shadow' },
-          backgroundColor: tone.ink,
-          borderWidth: 0,
-          textStyle: { color: '#f2f4ff', fontSize: 12 },
-        },
+        grid: { left: 6, right: 14, top: 40, bottom: 4, containLabel: true },
+        tooltip: { trigger: 'axis', ...tooltipStyle },
         legend: {
-          top: 4,
-          right: 4,
+          top: 0,
+          right: 0,
           itemWidth: 12,
           itemHeight: 8,
           itemGap: 16,
-          textStyle: { color: tone.ink3, fontSize: 11, fontFamily: tone.font },
+          textStyle: { color: AURORA.inkSoft, fontSize: 11.5 },
         },
         xAxis: {
           type: 'category',
           data: majorRows.value.map((row) => row.majorName),
-          axisLine: { lineStyle: { color: tone.line } },
-          axisTick: { show: false },
-          axisLabel: { color: tone.ink2, fontSize: 11, interval: 0, fontFamily: tone.font },
+          ...axisStyle,
+          axisLine: { show: false },
         },
         yAxis: {
           type: 'value',
           max: 100,
-          splitLine: { lineStyle: { color: tone.line, type: 'dashed' } },
-          axisLabel: { color: tone.ink3, fontSize: 11, fontFamily: tone.font },
+          ...axisStyle,
         },
         series: [
           {
             name: '平均分',
-            type: 'bar',
-            barWidth: 22,
+            type: 'line',
+            smooth: true,
             data: majorRows.value.map((row) => Number(Number(row.averageScore).toFixed(1))),
-            itemStyle: {
-              color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                { offset: 0, color: '#8b7cff' },
-                { offset: 1, color: '#5b5bf0' },
-              ]),
-              borderRadius: [8, 8, 0, 0],
-            },
+            ...glowLinePoint(AURORA.violet),
+            lineStyle: glowLineStyle(AURORA.violet, 3),
+            areaStyle: { color: areaFill(AURORA.violet, 0.26, 0.02) },
             label: {
               show: true,
               position: 'top',
-              color: tone.ink2,
+              color: AURORA.inkSoft,
               fontSize: 11,
-              fontFamily: tone.font,
             },
           },
           {
             name: '及格率 %',
             type: 'line',
             smooth: true,
-            symbol: 'circle',
-            symbolSize: 7,
             data: majorRows.value.map((row) => Number(row.passRate)),
-            lineStyle: { color: '#22b8cf', width: 2.5 },
-            itemStyle: { color: '#22b8cf', borderColor: '#ffffff', borderWidth: 2 },
-            areaStyle: {
-              color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                { offset: 0, color: 'rgba(34, 184, 207, 0.22)' },
-                { offset: 1, color: 'rgba(34, 184, 207, 0.02)' },
-              ]),
-            },
+            ...glowLinePoint(AURORA.cyan),
+            lineStyle: glowLineStyle(AURORA.cyan, 2.5),
+            areaStyle: { color: areaFill(AURORA.cyan, 0.1, 0.01) },
           },
         ],
       },
@@ -349,60 +444,38 @@ function renderCharts(): void {
       distributionChart = echarts.init(distributionWrapEl.value)
       resizeObserver?.observe(distributionWrapEl.value)
     }
-    const tone = chartText()
-    const bandPalette: Record<string, string> = {
-      优秀: '#12a17c',
-      良好: '#5b5bf0',
-      中等: '#22b8cf',
-      及格: '#f5a623',
-      不及格: '#e5484d',
-    }
-    const fallbackPalette = ['#5b5bf0', '#8b7cff', '#22b8cf', '#f5a623', '#e5484d']
-    const pieColors = bands.map(
-      (band, index) => bandPalette[band.name] ?? fallbackPalette[index % fallbackPalette.length],
-    )
     distributionChart.setOption(
       {
         animationDuration: 700,
-        color: pieColors,
+        tooltip: { trigger: 'item', ...tooltipStyle },
         title: {
           text: fmtScore(overview.value?.averageScore),
           subtext: '全校平均分',
           left: 'center',
-          top: '34%',
+          top: '35%',
           textStyle: {
-            fontFamily: cssToken('--font-serif'),
+            fontFamily: 'inherit',
             fontSize: 30,
-            fontWeight: 700,
-            color: tone.ink,
+            fontWeight: 800,
+            color: AURORA.ink,
           },
-          subtextStyle: { color: tone.ink3, fontSize: 11, fontFamily: tone.font },
-        },
-        tooltip: {
-          trigger: 'item',
-          backgroundColor: tone.ink,
-          borderWidth: 0,
-          textStyle: { color: '#f2f4ff', fontSize: 12 },
-        },
-        legend: {
-          bottom: 0,
-          left: 'center',
-          itemWidth: 10,
-          itemHeight: 10,
-          itemGap: 14,
-          textStyle: { color: tone.ink2, fontSize: 11, fontFamily: tone.font },
+          subtextStyle: { color: AURORA.inkSoft, fontSize: 11 },
         },
         series: [
           {
             type: 'pie',
-            radius: ['58%', '76%'],
-            center: ['50%', '46%'],
+            radius: ['56%', '74%'],
+            center: ['50%', '50%'],
             avoidLabelOverlap: true,
-            padAngle: 1.4,
-            itemStyle: { borderColor: cssToken('--surface'), borderWidth: 2 },
+            padAngle: 2,
+            itemStyle: { borderColor: '#ffffff', borderWidth: 3, borderRadius: 6 },
             label: { show: false },
-            emphasis: { scaleSize: 4 },
-            data: bands.map((band) => ({ name: band.name, value: band.value })),
+            emphasis: { scaleSize: 5 },
+            data: bands.map((band, index) => ({
+              name: band.name,
+              value: band.value,
+              itemStyle: { color: bandColor(band.name, index) },
+            })),
           },
         ],
       },
@@ -438,11 +511,21 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="app-page dash-page">
-    <section class="dash-hero">
+    <!-- 问候区 -->
+    <section class="dash-hero reveal">
       <div class="dash-hero__main">
         <p class="dash-hero__eyebrow">{{ eyebrow }}</p>
-        <h1 class="dash-hero__title">{{ pageTitle }}，{{ userStore.displayName }}</h1>
-        <p class="dash-hero__desc">{{ pageDesc }}</p>
+        <h1 class="dash-hero__title">
+          {{ greeting }}，<span class="grad-text">{{ userStore.displayName }}</span>
+        </h1>
+        <p class="dash-hero__desc">
+          <span class="dash-hero__date-chip">
+            <el-icon><Calendar /></el-icon>
+            {{ today }}
+          </span>
+          <span class="dash-hero__sep">｜</span>
+          {{ pageDesc }}
+        </p>
 
         <div class="dash-hero__actions">
           <template v-if="isStudent">
@@ -488,13 +571,22 @@ onBeforeUnmount(() => {
     </div>
 
     <template v-else>
+      <!-- KPI 四/五卡 -->
       <section v-if="metrics.length" class="metric-strip" :style="{ '--cols': String(metrics.length) }">
-        <div v-for="item in metrics" :key="item.label" class="metric">
-          <p class="metric__label">{{ item.label }}</p>
-          <p class="metric__value">
-            {{ item.value }}<span class="metric__unit">{{ item.unit }}</span>
-          </p>
-          <p class="metric__note">{{ item.note }}</p>
+        <div v-for="item in metrics" :key="item.label" class="metric metric--rich">
+          <span class="metric__icon" :class="item.tone">
+            <el-icon><component :is="iconMap[item.icon]" /></el-icon>
+          </span>
+          <div class="metric__body">
+            <div class="metric__top">
+              <span class="metric__label">{{ item.label }}</span>
+              <span v-if="item.delta" :class="deltaClass(item.delta.tone)">
+                {{ item.delta.text }}
+              </span>
+            </div>
+            <p class="metric__value">{{ item.value }}<span class="metric__unit">{{ item.unit }}</span></p>
+            <p class="metric__note">{{ item.note }}</p>
+          </div>
         </div>
       </section>
 
@@ -671,11 +763,17 @@ onBeforeUnmount(() => {
               </div>
             </header>
             <div class="panel__body">
-              <div
-                v-if="charts && charts.scoreDistribution.length"
-                ref="distributionWrapEl"
-                class="chart-box chart-box--donut"
-              />
+              <div v-if="donutLegend.length" class="donut-layout">
+                <div ref="distributionWrapEl" class="donut-canvas" />
+                <ul class="donut-legend">
+                  <li v-for="item in donutLegend" :key="item.name" class="donut-legend__row">
+                    <span class="donut-legend__dot" :style="{ background: item.color }" />
+                    <span class="donut-legend__name">{{ item.name }}</span>
+                    <span class="donut-legend__value num">{{ item.value }}</span>
+                    <span class="donut-legend__pct num">{{ item.pct }}%</span>
+                  </li>
+                </ul>
+              </div>
               <div v-else class="empty-block">
                 <p class="empty-block__title">暂无成绩分布</p>
                 <p class="empty-block__desc">教师录入成绩后，这里会呈现分数段结构。</p>
@@ -775,19 +873,24 @@ onBeforeUnmount(() => {
                   :key="course.courseId"
                   class="pending-row"
                 >
-                  <div class="pending-row__head">
-                    <span class="pending-row__name">{{ course.courseName }}</span>
-                    <span class="num pending-row__count">{{ course.ungradedCount }} 人未出分</span>
+                  <span class="pending-row__icon">
+                    <el-icon><EditPen /></el-icon>
+                  </span>
+                  <div class="pending-row__main">
+                    <div class="pending-row__head">
+                      <span class="pending-row__name">{{ course.courseName }}</span>
+                      <span class="num pending-row__count">{{ course.ungradedCount }} 人未出分</span>
+                    </div>
+                    <div class="pending-row__track">
+                      <div
+                        class="pending-row__fill"
+                        :style="{ width: `${progressRatio(course.gradedCount, course.totalCount)}%` }"
+                      />
+                    </div>
+                    <p class="pending-row__meta num">
+                      {{ course.gradedCount }} / {{ course.totalCount }} 已出分
+                    </p>
                   </div>
-                  <div class="pending-row__track">
-                    <div
-                      class="pending-row__fill"
-                      :style="{ width: `${progressRatio(course.gradedCount, course.totalCount)}%` }"
-                    />
-                  </div>
-                  <p class="pending-row__meta num">
-                    {{ course.gradedCount }} / {{ course.totalCount }} 已出分
-                  </p>
                 </li>
               </ul>
               <div v-else class="insight-empty">所有课程均已完成成绩录入</div>
@@ -866,7 +969,7 @@ onBeforeUnmount(() => {
   backdrop-filter: var(--glass-blur);
   border: 1px solid var(--glass-border);
   color: var(--ink);
-  box-shadow: var(--shadow-2);
+  box-shadow: var(--shadow-2), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   overflow: hidden;
 }
 
@@ -901,19 +1004,44 @@ onBeforeUnmount(() => {
 .dash-hero__title {
   margin-top: 10px;
   font-family: var(--font-serif);
-  font-size: 36px;
+  font-size: 34px;
   font-weight: 800;
   line-height: 1.18;
-  letter-spacing: 0.01em;
+  letter-spacing: -0.015em;
   color: var(--ink);
 }
 
 .dash-hero__desc {
-  margin-top: 8px;
-  max-width: 58ch;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  max-width: 62ch;
   font-size: 13px;
   line-height: 1.75;
   color: var(--ink-3);
+}
+
+.dash-hero__date-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 11px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--ink-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.dash-hero__date-chip .el-icon {
+  color: var(--jade);
+}
+
+.dash-hero__sep {
+  color: var(--hairline-strong);
 }
 
 .dash-hero__actions {
@@ -924,8 +1052,8 @@ onBeforeUnmount(() => {
 }
 
 .dash-hero :deep(.el-button) {
-  height: 36px;
-  padding: 0 16px;
+  height: 38px;
+  padding: 0 18px;
   border-radius: var(--radius-m);
 }
 
@@ -1049,10 +1177,10 @@ onBeforeUnmount(() => {
 .chart-box {
   height: 296px;
   width: 100%;
-}
-
-.chart-box--donut {
-  height: 296px;
+  padding: 6px 4px 2px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
 
 .dash-legend-note {
@@ -1060,9 +1188,95 @@ onBeforeUnmount(() => {
   color: var(--ink-4);
 }
 
-/* ---------- 指标补充 ---------- */
-.metric__value {
+/* ---------- KPI 卡片（窄列内收紧） ---------- */
+.metric--rich {
+  padding: 16px 18px;
+  gap: 12px;
+}
+
+.metric--rich .metric__icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  font-size: 20px;
+}
+
+.metric--rich .metric__value {
+  font-size: 28px;
+}
+
+/* ---------- KPI 标签防竖排 ---------- */
+.metric__top {
+  min-width: 0;
+}
+
+.metric__label {
+  min-width: 0;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.metric__delta {
+  flex-shrink: 0;
+}
+
+/* ---------- 环形分布图：左图右图例 ---------- */
+.donut-layout {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  height: 296px;
+}
+
+.donut-canvas {
+  width: 52%;
+  height: 100%;
+  flex-shrink: 0;
+}
+
+.donut-legend {
+  flex: 1;
+  min-width: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.donut-legend__row {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+}
+
+.donut-legend__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.6);
+}
+
+.donut-legend__name {
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.donut-legend__value {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.donut-legend__pct {
+  width: 46px;
+  text-align: right;
+  color: var(--ink-3);
 }
 
 /* ---------- 学生：课程表 ---------- */
@@ -1280,7 +1494,11 @@ onBeforeUnmount(() => {
 }
 
 .rank-row:first-child .rank-row__no {
-  color: var(--brass);
+  background: var(--grad-primary);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-weight: 700;
 }
 
 .rank-row__main {
@@ -1360,13 +1578,34 @@ onBeforeUnmount(() => {
   color: var(--ink-2);
 }
 
+/* 待录成绩：图标块 + 主信息 + 进度 */
 .pending-row {
+  display: flex;
+  gap: 12px;
   padding: 8px 2px 10px;
   border-bottom: 1px solid var(--hairline);
 }
 
 .pending-row:last-child {
   border-bottom: 0;
+}
+
+.pending-row__icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 13px;
+  color: #ffffff;
+  font-size: 16px;
+  background: var(--grad-violet);
+  box-shadow: 0 10px 18px -10px rgba(139, 92, 246, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.pending-row__main {
+  flex: 1;
+  min-width: 0;
 }
 
 .pending-row__head {
@@ -1516,6 +1755,17 @@ onBeforeUnmount(() => {
 
   .dash-hero__title {
     font-size: 27px;
+  }
+
+  .donut-layout {
+    flex-direction: column;
+    height: auto;
+    gap: 14px;
+  }
+
+  .donut-canvas {
+    width: 100%;
+    height: 240px;
   }
 
   .metric-strip {
