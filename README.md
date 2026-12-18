@@ -28,7 +28,10 @@
 │  ├─ 02_init_data.sql                 # 演示数据（4 专业 / 7 课程 / 120 学生 / 626 条选课）
 │  └─ 03_course_schedule.sql           # 课程表演示排课（13 个上课时段，1-16 周）
 ├─ frontend/                           # Vue3 前端（开发端口 4000）
-├─ scripts/gen_init_data.py            # 演示数据生成脚本（可重新生成 02 脚本）
+├─ scripts/
+│  ├─ gen_init_data.py                 # 演示数据生成脚本（可重新生成 02 脚本）
+│  ├─ gen_manual.py                    # 软件说明书生成脚本（再导出 PDF）
+│  └─ smoke_api.py                     # 接口冒烟脚本（后端启动后运行，可重复执行）
 ├─ .vscode/                            # 一键启动 / 构建 / 测试任务（launch.json、tasks.json）
 └─ docs/
    ├─ 软件说明书.docx                   # 课程提交用说明书（含截图与开发过程）
@@ -46,10 +49,13 @@
 ```bash
 sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -f 65001 -b -i database/01_create_database.sql
 sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -f 65001 -b -i database/02_init_data.sql
+sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -f 65001 -b -i database/03_course_schedule.sql
 ```
 
-如使用完整版 SQL Server，把两条命令中的 `-S "(localdb)\MSSQLLocalDB"` 换成自己的实例名（如 `-S .`），并同步修改
+如使用完整版 SQL Server，把三条命令中的 `-S "(localdb)\MSSQLLocalDB"` 换成自己的实例名（如 `-S .`），并同步修改
 `backend/src/StudentScore.Api/appsettings.json` 中的连接串。`-f 65001` 用于正确读取 UTF-8 中文脚本。
+三条命令执行完毕后，`StudentDB` 中应有 9 张表（含课程表 `CourseSchedule`）、4 个专业、7 门课程、
+120 名学生、626 条选课记录与 13 条排课记录。
 
 ### 2. 启动后端
 
@@ -59,8 +65,8 @@ dotnet restore
 dotnet run --project src/StudentScore.Api
 ```
 
-监听 `http://localhost:5000`，Swagger/接口清单随开发环境提供。数据库连接串、JWT 参数均在
-`appsettings.json` 的 `ConnectionStrings:Default` 与 `Jwt` 节中配置。
+监听 `http://localhost:5000`，REST 接口统一使用 `/api` 前缀，响应体为 `{ code, message, data }`。
+数据库连接串、JWT 参数均在 `appsettings.json` 的 `ConnectionStrings:Default` 与 `Jwt` 节中配置。
 
 ### 3. 启动前端
 
@@ -112,6 +118,15 @@ dotnet test StudentScore.slnx
 
 接口联调另验证了：登录与角色越权（401/403）、成绩录入、成绩单导出（docx 2088 B / xlsx 3058 B）、
 SignalR 握手与消息投递（教师保存成绩 → 学生端收到 `scorePublished`）。
+
+接口冒烟脚本覆盖登录、越权（401/403）、课程表、成绩保存与查询、成绩单导出（docx/xlsx）、学业画像、
+课程统计、花名册导出/导入等真实链路，运行前请先初始化数据库并启动后端（`http://localhost:5000`）：
+
+```bash
+python scripts/smoke_api.py
+```
+
+脚本每次运行前会清理同名残留测试数据，结束时自动删除本次创建的测试课程与测试学生，可重复执行。
 
 ## 与课程知识点的对应
 
