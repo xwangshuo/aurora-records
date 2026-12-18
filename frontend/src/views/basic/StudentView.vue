@@ -2,7 +2,7 @@
 // 学生管理：学籍档案检索、分页、新建、编辑、删除、账号状态、密码重置与学业画像
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
-import { Plus, Refresh, Search, UserFilled } from '@element-plus/icons-vue'
+import { Medal, Plus, Refresh, School, Search, Tickets, UserFilled } from '@element-plus/icons-vue'
 import { dashboardApi, majorApi, studentApi } from '@/api'
 import type {
   DashboardOverview,
@@ -104,6 +104,22 @@ const rules: FormRules = {
       trigger: 'blur',
     },
   ],
+}
+
+/** 头像渐变：按姓名散列取极光配色，保证同人同色 */
+const avatarPalette = [
+  'var(--grad-cyan)',
+  'var(--grad-violet)',
+  'var(--grad-pink)',
+  'var(--grad-mint)',
+  'var(--grad-amber)',
+  'linear-gradient(135deg, #3b82f6 0%, #6366f1 100%)',
+]
+
+function avatarGrad(name: string): string {
+  let hash = 0
+  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0
+  return avatarPalette[hash % avatarPalette.length]
 }
 
 const hasFilter = computed(() => Boolean(query.keyword || query.majorId || query.gender))
@@ -538,78 +554,99 @@ onMounted(() => {
     </header>
 
     <section class="metric-strip reveal" style="--cols: 4">
-      <div class="metric">
-        <div class="metric__label">在册学生</div>
-        <div class="metric__value num">
-          {{ statsReady && overview ? overview.studentCount : '—'
-          }}<span v-if="statsReady && overview" class="metric__unit">人</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-cyan"><el-icon><UserFilled /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">在册学生</span></div>
+          <div class="metric__value num">
+            {{ statsReady && overview ? overview.studentCount : '—'
+            }}<span v-if="statsReady && overview" class="metric__unit">人</span>
+          </div>
+          <div class="metric__note">学生基础库全量人数</div>
         </div>
-        <div class="metric__note">学生基础库全量人数</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">专业覆盖</div>
-        <div class="metric__value num">
-          {{ majorsReady ? majorOptions.length : '—'
-          }}<span v-if="majorsReady" class="metric__unit">个</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-violet"><el-icon><School /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">专业覆盖</span></div>
+          <div class="metric__value num">
+            {{ majorsReady ? majorOptions.length : '—'
+            }}<span v-if="majorsReady" class="metric__unit">个</span>
+          </div>
+          <div class="metric__note">已归档专业，随新建实时更新</div>
         </div>
-        <div class="metric__note">已归档专业，随新建实时更新</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">累计选课</div>
-        <div class="metric__value num">
-          {{ statsReady && overview ? overview.selectionCount : '—'
-          }}<span v-if="statsReady && overview" class="metric__unit">条</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-pink"><el-icon><Tickets /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">累计选课</span></div>
+          <div class="metric__value num">
+            {{ statsReady && overview ? overview.selectionCount : '—'
+            }}<span v-if="statsReady && overview" class="metric__unit">条</span>
+          </div>
+          <div class="metric__note">全部学生已建立的选课记录</div>
         </div>
-        <div class="metric__note">全部学生已建立的选课记录</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">已出分成绩</div>
-        <div class="metric__value num">
-          {{ statsReady && overview ? overview.gradedCount : '—'
-          }}<span v-if="statsReady && overview" class="metric__unit">条</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-mint"><el-icon><Medal /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">已出分成绩</span></div>
+          <div class="metric__value num">
+            {{ statsReady && overview ? overview.gradedCount : '—'
+            }}<span v-if="statsReady && overview" class="metric__unit">条</span>
+          </div>
+          <div class="metric__note">已录入分数、计入绩点的记录</div>
         </div>
-        <div class="metric__note">已录入分数、计入绩点的记录</div>
       </div>
     </section>
 
     <div class="filter-bar reveal reveal-1">
-      <el-input
-        v-model="query.keyword"
-        placeholder="搜索学号或姓名"
-        clearable
-        :prefix-icon="Search"
-        @keyup.enter="handleSearch"
-        @clear="handleSearch"
-      />
-      <el-select
-        v-model="query.majorId"
-        placeholder="全部专业"
-        clearable
-        class="filter-select"
-        @change="handleSearch"
-      >
-        <el-option
-          v-for="m in majorOptions"
-          :key="m.majorId"
-          :label="m.majorName"
-          :value="m.majorId"
+      <div class="filter-field filter-field--grow">
+        <span class="filter-field__label">关键词</span>
+        <el-input
+          v-model="query.keyword"
+          placeholder="搜索学号、姓名或关键词"
+          clearable
+          :prefix-icon="Search"
+          @keyup.enter="handleSearch"
+          @clear="handleSearch"
         />
-        <template #empty>
-          <p class="select-empty">暂无可选专业</p>
-        </template>
-      </el-select>
-      <el-select
-        v-model="query.gender"
-        placeholder="全部性别"
-        clearable
-        class="filter-select filter-select--sm"
-        @change="handleSearch"
-      >
-        <el-option label="男" value="男" />
-        <el-option label="女" value="女" />
-      </el-select>
-      <el-button type="primary" :icon="Search" @click="handleSearch">查询</el-button>
-      <el-button :icon="Refresh" @click="handleReset">重置</el-button>
+      </div>
+      <div class="filter-field">
+        <span class="filter-field__label">专业</span>
+        <el-select
+          v-model="query.majorId"
+          placeholder="全部专业"
+          clearable
+          @change="handleSearch"
+        >
+          <el-option
+            v-for="m in majorOptions"
+            :key="m.majorId"
+            :label="m.majorName"
+            :value="m.majorId"
+          />
+          <template #empty>
+            <p class="select-empty">暂无可选专业</p>
+          </template>
+        </el-select>
+      </div>
+      <div class="filter-field filter-field--sm">
+        <span class="filter-field__label">性别</span>
+        <el-select
+          v-model="query.gender"
+          placeholder="全部性别"
+          clearable
+          @change="handleSearch"
+        >
+          <el-option label="男" value="男" />
+          <el-option label="女" value="女" />
+        </el-select>
+      </div>
+      <div class="filter-bar__actions">
+        <el-button type="primary" :icon="Search" @click="handleSearch">搜索</el-button>
+        <el-button :icon="Refresh" @click="handleReset">重置</el-button>
+      </div>
       <span class="filter-spacer" />
       <span class="text-soft num filter-count">共 {{ total }} 条</span>
     </div>
@@ -652,20 +689,27 @@ onMounted(() => {
       </div>
 
       <template v-else>
-        <el-table v-loading="loading" :data="list" row-key="sno" style="width: 100%">
+        <el-table v-loading="loading" :data="list" row-key="sno" class="roster-table" style="width: 100%">
           <el-table-column label="学号" width="130">
             <template #default="{ row }">
               <span class="num cell-code">{{ row.sno }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="姓名" width="110">
+          <el-table-column label="姓名" min-width="180">
             <template #default="{ row }">
-              <span class="cell-name">{{ row.name }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="性别" width="64" align="center">
-            <template #default="{ row }">
-              <span class="text-soft">{{ row.gender || '—' }}</span>
+              <div class="student-cell">
+                <span
+                  class="student-cell__avatar"
+                  :style="{ background: avatarGrad(row.name) }"
+                  aria-hidden="true"
+                >
+                  {{ row.name.slice(0, 1) }}
+                </span>
+                <div class="student-cell__main">
+                  <span class="cell-name">{{ row.name }}</span>
+                  <span class="student-cell__meta">{{ row.gender || '性别未登记' }}</span>
+                </div>
+              </div>
             </template>
           </el-table-column>
           <el-table-column label="出生日期" width="116">
@@ -673,7 +717,7 @@ onMounted(() => {
               <span class="num text-soft">{{ formatDate(row.birthday) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="专业" min-width="170">
+          <el-table-column label="专业" min-width="190">
             <template #default="{ row }">
               <div class="major-cell">
                 <span class="major-cell__name">{{ row.majorName }}</span>
@@ -681,20 +725,20 @@ onMounted(() => {
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="账号" width="92" align="center">
+          <el-table-column label="账号" width="96" align="center">
             <template #default="{ row }">
               <span class="pill" :class="accountPillClass(row.hasAccount)">
                 <span class="pill__dot" />{{ row.hasAccount ? '已开通' : '未开通' }}
               </span>
             </template>
           </el-table-column>
-          <el-table-column label="成绩" width="76" align="right">
+          <el-table-column label="成绩" width="86" align="right">
             <template #default="{ row }">
               <span class="num cell-mark">{{ row.markCount ?? 0 }}</span>
               <span class="cell-unit">门</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="200" align="right" header-align="right" fixed="right">
+          <el-table-column label="操作" width="216" align="right" header-align="right" fixed="right">
             <template #default="{ row }">
               <div class="row-actions">
                 <el-button link type="primary" @click="openDetail(row)">档案</el-button>
@@ -1121,16 +1165,43 @@ onMounted(() => {
 </template>
 
 <style scoped>
+/* ---------- 筛选栏 ---------- */
 .filter-count {
   font-size: 12px;
 }
 
-.filter-select {
-  width: 190px;
+.filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 150px;
 }
 
-.filter-select--sm {
-  width: 118px;
+.filter-field--grow {
+  flex: 1 1 220px;
+}
+
+.filter-field--sm {
+  min-width: 120px;
+}
+
+.filter-field__label {
+  padding-left: 2px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+}
+
+.filter-field :deep(.el-input),
+.filter-field :deep(.el-select) {
+  width: 100%;
+}
+
+.filter-bar__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: 4px;
 }
 
 .select-empty {
@@ -1155,14 +1226,55 @@ onMounted(() => {
   padding: 22px;
 }
 
+/* ---------- 名册表格 ---------- */
+.roster-table :deep(td.el-table__cell) {
+  padding: 13px 0;
+}
+
 .cell-code {
   letter-spacing: 0.05em;
   color: var(--ink-2);
 }
 
+.student-cell {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.student-cell__avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: #ffffff;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 8px 16px -8px rgba(76, 78, 170, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.student-cell__main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
 .cell-name {
   font-weight: 600;
+  letter-spacing: 0.01em;
   color: var(--ink);
+}
+
+.student-cell__meta {
+  font-size: 11.5px;
+  color: var(--ink-4);
 }
 
 .cell-mark {
@@ -1180,8 +1292,9 @@ onMounted(() => {
 
 .major-cell {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
   min-width: 0;
 }
 
@@ -1189,6 +1302,7 @@ onMounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  max-width: 100%;
   color: var(--ink-2);
 }
 
@@ -1202,11 +1316,26 @@ onMounted(() => {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 2px 10px;
+  gap: 2px 12px;
 }
 
 .row-actions :deep(.el-button) {
   margin-left: 0;
+  font-weight: 600;
+}
+
+.row-actions :deep(.el-button--primary) {
+  background-image: var(--grad-primary);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.row-actions :deep(.el-button--primary:hover) {
+  background-image: var(--grad-primary-hover);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 .dialog-lead {
