@@ -2,7 +2,7 @@
 // 周课表：学生看已选课程，教师与管理员看全校排课；按星期与节次绘制时间网格，重叠时段自动分栏
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Refresh } from '@element-plus/icons-vue'
+import { AlarmClock, Medal, Notebook, Refresh } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
 import { scheduleApi } from '@/api'
 import type { TimetableSlot } from '@/types'
@@ -188,29 +188,38 @@ onMounted(load)
     </header>
 
     <section class="metric-strip reveal" style="--cols: 3">
-      <div class="metric">
-        <div class="metric__label">课程门数</div>
-        <div class="metric__value num">
-          {{ slots.length ? courseCount : '—'
-          }}<span v-if="slots.length" class="metric__unit">门</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-violet"><el-icon><Notebook /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">课程门数</span></div>
+          <div class="metric__value num">
+            {{ slots.length ? courseCount : '—'
+            }}<span v-if="slots.length" class="metric__unit">门</span>
+          </div>
+          <div class="metric__note">本周课表中出现的不同课程</div>
         </div>
-        <div class="metric__note">本周课表中出现的不同课程</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">上课时段</div>
-        <div class="metric__value num">
-          {{ slots.length ? slots.length : '—'
-          }}<span v-if="slots.length" class="metric__unit">段</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-cyan"><el-icon><AlarmClock /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">上课时段</span></div>
+          <div class="metric__value num">
+            {{ slots.length ? slots.length : '—'
+            }}<span v-if="slots.length" class="metric__unit">段</span>
+          </div>
+          <div class="metric__note">每段包含星期、节次与教室</div>
         </div>
-        <div class="metric__note">每段包含星期、节次与教室</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">周课时</div>
-        <div class="metric__value num">
-          {{ slots.length ? weeklySections : '—'
-          }}<span v-if="slots.length" class="metric__unit">节</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-mint"><el-icon><Medal /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">周课时</span></div>
+          <div class="metric__value num">
+            {{ slots.length ? weeklySections : '—'
+            }}<span v-if="slots.length" class="metric__unit">节</span>
+          </div>
+          <div class="metric__note">按每段跨越的节次数合计</div>
         </div>
-        <div class="metric__note">按每段跨越的节次数合计</div>
       </div>
     </section>
 

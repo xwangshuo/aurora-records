@@ -415,7 +415,7 @@ function renderCharts(): void {
             data: majorRows.value.map((row) => Number(Number(row.averageScore).toFixed(1))),
             ...glowLinePoint(AURORA.violet),
             lineStyle: glowLineStyle(AURORA.violet, 3),
-            areaStyle: { color: areaFill(AURORA.violet, 0.26, 0.02) },
+            areaStyle: { color: areaFill(AURORA.violet, 0.42, 0.02) },
             label: {
               show: true,
               position: 'top',
@@ -430,7 +430,7 @@ function renderCharts(): void {
             data: majorRows.value.map((row) => Number(row.passRate)),
             ...glowLinePoint(AURORA.cyan),
             lineStyle: glowLineStyle(AURORA.cyan, 2.5),
-            areaStyle: { color: areaFill(AURORA.cyan, 0.1, 0.01) },
+            areaStyle: { color: areaFill(AURORA.cyan, 0.16, 0.01) },
           },
         ],
       },
@@ -672,7 +672,7 @@ onBeforeUnmount(() => {
           <div class="panel__body">
             <template v-if="profile">
               <div class="profile-facts">
-                <div class="profile-fact">
+                <div class="profile-fact profile-fact--major">
                   <span class="profile-fact__label">专业</span>
                   <span class="profile-fact__value">{{ profile.student.majorName ?? '—' }}</span>
                 </div>
@@ -1190,19 +1190,24 @@ onBeforeUnmount(() => {
 
 /* ---------- KPI 卡片（窄列内收紧） ---------- */
 .metric--rich {
-  padding: 16px 18px;
-  gap: 12px;
+  padding: 14px 16px;
+  gap: 10px;
 }
 
 .metric--rich .metric__icon {
-  width: 46px;
-  height: 46px;
-  border-radius: 14px;
-  font-size: 20px;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  font-size: 19px;
 }
 
 .metric--rich .metric__value {
-  font-size: 28px;
+  font-size: 27px;
+}
+
+.metric--rich .metric__delta {
+  padding: 2px 7px;
+  font-size: 11px;
 }
 
 /* ---------- KPI 标签防竖排 ---------- */
@@ -1315,7 +1320,7 @@ onBeforeUnmount(() => {
 /* ---------- 学生：学业档案 ---------- */
 .profile-facts {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1px;
   background: var(--hairline);
   border: 1px solid var(--hairline);
@@ -1331,6 +1336,10 @@ onBeforeUnmount(() => {
   background: var(--surface);
 }
 
+.profile-fact--major {
+  grid-column: span 2;
+}
+
 .profile-fact__label {
   font-size: 11px;
   color: var(--ink-3);
@@ -1338,9 +1347,10 @@ onBeforeUnmount(() => {
 }
 
 .profile-fact__value {
-  font-size: 14px;
+  font-size: 13.5px;
   color: var(--ink);
-  line-height: 1.35;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .profile-progress {

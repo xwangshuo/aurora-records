@@ -3,16 +3,21 @@
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import {
+  AlarmClock,
   Calendar,
   ChatDotRound,
   Collection,
   DataAnalysis,
+  Delete,
+  Edit,
   Grid,
+  Medal,
   Notebook,
   Plus,
   Refresh,
   Search,
   Setting,
+  Tickets,
 } from '@element-plus/icons-vue'
 import { courseApi, scheduleApi } from '@/api'
 import type { Course, ScheduleSlotInput } from '@/types'
@@ -378,37 +383,49 @@ onMounted(() => {
     </header>
 
     <section class="metric-strip reveal" style="--cols: 4">
-      <div class="metric">
-        <div class="metric__label">课程总数</div>
-        <div class="metric__value num">
-          {{ statsReady ? allCourses.length : '—'
-          }}<span v-if="statsReady" class="metric__unit">门</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-violet"><el-icon><Notebook /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">课程总数</span></div>
+          <div class="metric__value num">
+            {{ statsReady ? allCourses.length : '—'
+            }}<span v-if="statsReady" class="metric__unit">门</span>
+          </div>
+          <div class="metric__note">课程库全量清单</div>
         </div>
-        <div class="metric__note">课程库全量，供培养计划选用</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">总学分</div>
-        <div class="metric__value num">
-          {{ statsReady ? formatCredit(totalCredit) : '—'
-          }}<span v-if="statsReady" class="metric__unit">分</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-pink"><el-icon><Tickets /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">总学分</span></div>
+          <div class="metric__value num">
+            {{ statsReady ? formatCredit(totalCredit) : '—'
+            }}<span v-if="statsReady" class="metric__unit">分</span>
+          </div>
+          <div class="metric__note">全部课程学分之和</div>
         </div>
-        <div class="metric__note">全部课程学分之和</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">总学时</div>
-        <div class="metric__value num">
-          {{ statsReady ? totalHours : '—'
-          }}<span v-if="statsReady" class="metric__unit">学时</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-cyan"><el-icon><AlarmClock /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">总学时</span></div>
+          <div class="metric__value num">
+            {{ statsReady ? totalHours : '—'
+            }}<span v-if="statsReady" class="metric__unit">学时</span>
+          </div>
+          <div class="metric__note">全部课程计划学时之和</div>
         </div>
-        <div class="metric__note">全部课程计划学时之和</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">最高学分</div>
-        <div class="metric__value num">
-          {{ statsReady ? formatCredit(maxCredit) : '—'
-          }}<span v-if="statsReady" class="metric__unit">分 / 门</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-mint"><el-icon><Medal /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">最高学分</span></div>
+          <div class="metric__value num">
+            {{ statsReady ? formatCredit(maxCredit) : '—'
+            }}<span v-if="statsReady" class="metric__unit">分 / 门</span>
+          </div>
+          <div class="metric__note">单门课程的最高学分数</div>
         </div>
-        <div class="metric__note">单门课程的最高学分数</div>
       </div>
     </section>
 
@@ -466,9 +483,9 @@ onMounted(() => {
               <span class="pill pill--neutral course-card__type">课程</span>
             </div>
             <div class="course-card__ops">
-              <el-button link type="primary" :icon="Calendar" @click="openSchedule(row)">排课</el-button>
-              <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
-              <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
+              <el-button link type="primary" :icon="Calendar" title="排课" @click="openSchedule(row)" />
+              <el-button link type="primary" :icon="Edit" title="编辑" @click="openEdit(row)" />
+              <el-button link type="danger" :icon="Delete" title="删除" @click="handleDelete(row)" />
             </div>
           </div>
 
@@ -753,19 +770,35 @@ onMounted(() => {
 .course-card__head {
   display: flex;
   align-items: flex-start;
-  gap: 14px;
+  gap: 10px;
 }
 
 .course-card__icon {
   display: grid;
   place-items: center;
-  width: 60px;
-  height: 60px;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
   flex-shrink: 0;
-  border-radius: 18px;
   color: #ffffff;
   background: var(--grad-violet);
   box-shadow: 0 12px 22px -10px rgba(139, 92, 246, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.course-card__titles {
+  min-width: 0;
+  flex: 1;
+}
+
+.course-card__name {
+  font-family: var(--font-serif);
+  font-size: 16.5px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .course-card__icon.is-violet {
@@ -792,24 +825,6 @@ onMounted(() => {
   box-shadow: 0 12px 22px -10px rgba(251, 146, 60, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
-.course-card__titles {
-  min-width: 0;
-  flex: 1;
-}
-
-.course-card__name {
-  font-family: var(--font-serif);
-  font-size: 18px;
-  font-weight: 800;
-  line-height: 1.3;
-  color: var(--ink);
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-
 .course-card__code {
   margin-top: 3px;
   font-size: 12px;
@@ -830,18 +845,18 @@ onMounted(() => {
 .course-card__ops {
   display: flex;
   flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-wrap: nowrap;
+  align-items: flex-start;
   justify-content: flex-end;
   gap: 2px;
-  max-width: 128px;
   flex-shrink: 0;
 }
 
 .course-card__ops .el-button {
   height: 26px;
-  padding: 0 5px;
-  font-size: 12px;
+  width: 26px;
+  padding: 0;
+  font-size: 14px;
 }
 
 .course-card__meta {

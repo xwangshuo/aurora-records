@@ -678,11 +678,11 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   flex-direction: column;
   flex: 1;
   min-width: 0;
-  border: 1px solid rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.7);
   border-radius: 28px;
-  background: linear-gradient(168deg, rgba(255, 255, 255, 0.66) 0%, rgba(255, 255, 255, 0.44) 46%, rgba(246, 247, 255, 0.52) 100%);
-  -webkit-backdrop-filter: blur(26px) saturate(1.25);
-  backdrop-filter: blur(26px) saturate(1.25);
+  background: linear-gradient(168deg, rgba(255, 255, 255, 0.58) 0%, rgba(255, 255, 255, 0.36) 46%, rgba(246, 247, 255, 0.44) 100%);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3);
+  backdrop-filter: blur(24px) saturate(1.3);
   box-shadow: 0 40px 90px -46px rgba(38, 44, 110, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   overflow: hidden;
 }

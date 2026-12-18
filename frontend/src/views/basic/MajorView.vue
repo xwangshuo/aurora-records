@@ -108,10 +108,10 @@ const weightedPassRate = computed(() => {
 })
 
 const statsNote = computed(() => {
-  if (statsLoading.value) return '正在汇总学业统计'
+  if (statsLoading.value) return '正在汇总统计'
   if (!statsReady.value) return '统计暂不可用'
   if (gradedMajorStats.value.length === 0) return '暂无已出分专业'
-  return '仅计已出分专业 · 按在册人数加权'
+  return '仅计已出分专业'
 })
 
 const statsAlertText = computed(() =>
@@ -344,7 +344,7 @@ onMounted(() => {
             {{ majorCountReady ? majorCount : '—'
             }}<span v-if="majorCountReady" class="metric__unit">个</span>
           </div>
-          <div class="metric__note">覆盖学生归属与培养计划</div>
+          <div class="metric__note">归属与培养计划</div>
         </div>
       </div>
       <div class="metric metric--rich">
@@ -355,7 +355,7 @@ onMounted(() => {
             {{ statsReady ? totalStudents : '—'
             }}<span v-if="statsReady" class="metric__unit">人</span>
           </div>
-          <div class="metric__note">按专业归属汇总，来自学业洞察</div>
+          <div class="metric__note">按专业归属汇总</div>
         </div>
       </div>
       <div class="metric metric--rich">
@@ -364,9 +364,9 @@ onMounted(() => {
           <div class="metric__top"><span class="metric__label">平均规模</span></div>
           <div class="metric__value num">
             {{ statsReady && majorCount > 0 ? averageSize.toFixed(1) : '—'
-            }}<span v-if="statsReady && majorCount > 0" class="metric__unit">人 / 专业</span>
+            }}<span v-if="statsReady && majorCount > 0" class="metric__unit">人/专业</span>
           </div>
-          <div class="metric__note">各专业在册人数的算术平均</div>
+          <div class="metric__note">各专业人数均值</div>
         </div>
       </div>
       <div class="metric metric--rich">
@@ -388,7 +388,7 @@ onMounted(() => {
             {{ statsReady && gradedMajorStats.length > 0 ? weightedPassRate.toFixed(1) : '—'
             }}<span v-if="statsReady && gradedMajorStats.length > 0" class="metric__unit">%</span>
           </div>
-          <div class="metric__note">按在册人数加权 · 以已出分成绩计</div>
+          <div class="metric__note">按在册人数加权</div>
         </div>
       </div>
     </section>
@@ -647,6 +647,30 @@ onMounted(() => {
   align-items: center;
   gap: 10px;
   margin-left: 4px;
+}
+
+/* ---------- 富指标卡（五列收紧，避免数值折行 / note 被裁切） ---------- */
+.metric--rich {
+  gap: 12px;
+  padding: 16px 16px;
+}
+
+.metric--rich .metric__icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  font-size: 20px;
+}
+
+.metric--rich .metric__value {
+  font-size: 28px;
+  white-space: nowrap;
+}
+
+.metric__note {
+  overflow: visible;
+  white-space: normal;
+  line-height: 1.5;
 }
 
 .panel-note {

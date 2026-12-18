@@ -8,9 +8,12 @@ import {
   Collection,
   DataAnalysis,
   Grid,
+  Medal,
   Notebook,
   Refresh,
+  School,
   Setting,
+  Tickets,
 } from '@element-plus/icons-vue'
 import { selectionApi } from '@/api'
 import type { AvailableCourse, MySelection } from '@/types'
@@ -200,33 +203,45 @@ onMounted(refreshAll)
     </header>
 
     <section class="metric-strip reveal" style="--cols: 4">
-      <div class="metric">
-        <div class="metric__label">已选门数</div>
-        <div class="metric__value num">
-          {{ selectedCount }}<span class="metric__unit">门</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-violet"><el-icon><Notebook /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">已选门数</span></div>
+          <div class="metric__value num">
+            {{ selectedCount }}<span class="metric__unit">门</span>
+          </div>
+          <div class="metric__note">计划内 {{ planSelectedCount }} 门</div>
         </div>
-        <div class="metric__note">计划内 {{ planSelectedCount }} 门</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">已选学分</div>
-        <div class="metric__value num">
-          {{ selectedCreditText }}<span class="metric__unit">学分</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-pink"><el-icon><Tickets /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">已选学分</span></div>
+          <div class="metric__value num">
+            {{ selectedCreditText }}<span class="metric__unit">学分</span>
+          </div>
+          <div class="metric__note">按已选课程合计</div>
         </div>
-        <div class="metric__note">按已选课程合计</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">计划内已选</div>
-        <div class="metric__value num">
-          {{ planSelectedCount }}<span class="metric__unit">门</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-cyan"><el-icon><School /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">计划内已选</span></div>
+          <div class="metric__value num">
+            {{ planSelectedCount }}<span class="metric__unit">门</span>
+          </div>
+          <div class="metric__note">占已选 {{ planSelectedPercent }}%</div>
         </div>
-        <div class="metric__note">占已选 {{ planSelectedPercent }}%</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">已出分门数</div>
-        <div class="metric__value num">
-          {{ gradedCount }}<span class="metric__unit">门</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-mint"><el-icon><Medal /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">已出分门数</span></div>
+          <div class="metric__value num">
+            {{ gradedCount }}<span class="metric__unit">门</span>
+          </div>
+          <div class="metric__note">已出分课程不可退选</div>
         </div>
-        <div class="metric__note">已出分课程不可退选</div>
       </div>
     </section>
 

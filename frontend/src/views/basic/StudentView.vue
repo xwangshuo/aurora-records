@@ -573,7 +573,7 @@ onMounted(() => {
             {{ majorsReady ? majorOptions.length : '—'
             }}<span v-if="majorsReady" class="metric__unit">个</span>
           </div>
-          <div class="metric__note">已归档专业，随新建实时更新</div>
+          <div class="metric__note">归档专业实时更新</div>
         </div>
       </div>
       <div class="metric metric--rich">
@@ -584,7 +584,7 @@ onMounted(() => {
             {{ statsReady && overview ? overview.selectionCount : '—'
             }}<span v-if="statsReady && overview" class="metric__unit">条</span>
           </div>
-          <div class="metric__note">全部学生已建立的选课记录</div>
+          <div class="metric__note">学生选课记录总数</div>
         </div>
       </div>
       <div class="metric metric--rich">
@@ -595,7 +595,7 @@ onMounted(() => {
             {{ statsReady && overview ? overview.gradedCount : '—'
             }}<span v-if="statsReady && overview" class="metric__unit">条</span>
           </div>
-          <div class="metric__note">已录入分数、计入绩点的记录</div>
+          <div class="metric__note">已计入绩点的记录</div>
         </div>
       </div>
     </section>
@@ -738,7 +738,7 @@ onMounted(() => {
               <span class="cell-unit">门</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="216" align="right" header-align="right" fixed="right">
+          <el-table-column label="操作" width="228" align="right" header-align="right" fixed="right">
             <template #default="{ row }">
               <div class="row-actions">
                 <el-button link type="primary" @click="openDetail(row)">档案</el-button>
@@ -1213,6 +1213,12 @@ onMounted(() => {
   color: var(--ink-4);
 }
 
+.metric__note {
+  overflow: visible;
+  white-space: normal;
+  line-height: 1.5;
+}
+
 .panel-note {
   font-size: 12px;
 }
@@ -1314,14 +1320,16 @@ onMounted(() => {
 
 .row-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: flex-end;
-  gap: 2px 12px;
+  gap: 4px 10px;
+  white-space: nowrap;
 }
 
 .row-actions :deep(.el-button) {
   margin-left: 0;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .row-actions :deep(.el-button--primary) {

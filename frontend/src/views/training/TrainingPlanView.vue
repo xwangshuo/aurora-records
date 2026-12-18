@@ -345,38 +345,50 @@ onMounted(async () => {
     </header>
 
     <section class="metric-strip reveal" style="--cols: 4">
-      <div class="metric">
-        <div class="metric__label">计划课程</div>
-        <div class="metric__value num">
-          {{ currentMajorId ? list.length : '—'
-          }}<span v-if="currentMajorId" class="metric__unit">门</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-violet"><el-icon><Notebook /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">计划课程</span></div>
+          <div class="metric__value num">
+            {{ currentMajorId ? list.length : '—'
+            }}<span v-if="currentMajorId" class="metric__unit">门</span>
+          </div>
+          <div class="metric__note">当前专业培养计划的课程数</div>
         </div>
-        <div class="metric__note">当前专业培养计划的课程数</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">计划学分</div>
-        <div class="metric__value num">
-          {{ currentMajorId ? formatCredit(plannedCredits) : '—'
-          }}<span v-if="currentMajorId" class="metric__unit">分</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-pink"><el-icon><Tickets /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">计划学分</span></div>
+          <div class="metric__value num">
+            {{ currentMajorId ? formatCredit(plannedCredits) : '—'
+            }}<span v-if="currentMajorId" class="metric__unit">分</span>
+          </div>
+          <div class="metric__note">计划内课程学分合计</div>
         </div>
-        <div class="metric__note">计划内课程学分合计</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">计划学时</div>
-        <div class="metric__value num">
-          {{ currentMajorId ? plannedHours : '—'
-          }}<span v-if="currentMajorId" class="metric__unit">学时</span>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-cyan"><el-icon><AlarmClock /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">计划学时</span></div>
+          <div class="metric__value num">
+            {{ currentMajorId ? plannedHours : '—'
+            }}<span v-if="currentMajorId" class="metric__unit">学时</span>
+          </div>
+          <div class="metric__note">计划内课程学时合计</div>
         </div>
-        <div class="metric__note">计划内课程学时合计</div>
       </div>
-      <div class="metric">
-        <div class="metric__label">选课人次</div>
-        <div class="metric__value num">
-          {{ currentMajorId ? plannedSelections : '—'
-          }}<span v-if="currentMajorId" class="metric__unit">人次</span>
-        </div>
-        <div class="metric__note">
-          {{ currentMajorId ? `${unselectedCourses} 门课程暂无学生` : '选择专业后统计' }}
+      <div class="metric metric--rich">
+        <span class="metric__icon is-mint"><el-icon><UserFilled /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__top"><span class="metric__label">选课人次</span></div>
+          <div class="metric__value num">
+            {{ currentMajorId ? plannedSelections : '—'
+            }}<span v-if="currentMajorId" class="metric__unit">人次</span>
+          </div>
+          <div class="metric__note">
+            {{ currentMajorId ? `${unselectedCourses} 门课程暂无学生` : '选择专业后统计' }}
+          </div>
         </div>
       </div>
     </section>
