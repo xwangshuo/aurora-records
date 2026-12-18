@@ -11,6 +11,7 @@ import type {
   DashboardCharts,
   DashboardInsights,
   DashboardOverview,
+  GradeStatusResult,
   LoginResponse,
   Major,
   MarkCourse,
@@ -96,10 +97,19 @@ export const courseApi = {
     hours: number
     credit: number
     capacity?: number | null
+    /** 任课教师用户编号列表（管理员指定） */
+    teacherIds?: number[]
   }) => request<string>(http.post('/course', data)),
   update: (
     id: string,
-    data: { courseName: string; hours: number; credit: number; capacity?: number | null },
+    data: {
+      courseName: string
+      hours: number
+      credit: number
+      capacity?: number | null
+      /** 任课教师用户编号列表；不传则保持原任课关系不变 */
+      teacherIds?: number[]
+    },
   ) => request<null>(http.put(`/course/${id}`, data)),
   remove: (id: string) => request<null>(http.delete(`/course/${id}`)),
 }
@@ -174,6 +184,15 @@ export const markApi = {
   /** 单门课程成绩统计 */
   courseStats: (courseId: string) =>
     request<CourseStats>(http.get('/mark/course-stats', { params: { courseId } })),
+  /** 提交审核：任课教师/管理员将草稿成绩提交教务审核 */
+  submit: (courseId: string) =>
+    request<GradeStatusResult>(http.post('/mark/submit', null, { params: { courseId } })),
+  /** 审核通过（仅管理员）：待审核 → 已锁定，并向学生发布成绩 */
+  approve: (courseId: string) =>
+    request<GradeStatusResult>(http.post('/mark/approve', null, { params: { courseId } })),
+  /** 退回重审（仅管理员）：待审核/已锁定 → 草稿 */
+  reject: (courseId: string) =>
+    request<GradeStatusResult>(http.post('/mark/reject', null, { params: { courseId } })),
 }
 
 /** 用户与角色管理 */

@@ -290,6 +290,14 @@ def run(api: ApiClient, chk: Checker) -> None:
     r = login(api, TEST_TEACHER_LOGIN, f"{TEST_TEACHER_LOGIN}@123")
     ok = r.status == 200 and r.code == 0 and r.data and r.data.get("roleName") == "教师"
     chk.check("06b 新教师用默认密码「工号@123」登录成功", ok, f"status={r.status} code={r.code} msg={r.message}")
+    ctx["test_teacher"] = r.data.get("token") if ok else None
+    teacher_user = find_teacher(api, admin, TEST_TEACHER_LOGIN)
+    ctx["test_teacher_id"] = teacher_user.get("userId") if teacher_user else None
+    chk.check(
+        "06c 管理员教师列表可查到 1098 及其用户编号",
+        bool(teacher_user) and bool(ctx["test_teacher_id"]),
+        f"teacher={teacher_user}",
+    )
 
     # -- 07 管理员新增课程（编号自动生成 8 位） ------------------------------
     r = api.request(
@@ -300,17 +308,28 @@ def run(api: ApiClient, chk: Checker) -> None:
             "courseName": TEST_COURSE_NAME,
             "hours": TEST_COURSE_HOURS,
             "credit": TEST_COURSE_CREDIT,
+            "teacherIds": [ctx["test_teacher_id"]],  # 任课教师 = 冒烟测试教师 1098
         },
     )
     cid = r.data if isinstance(r.data, str) else None
     ctx["course"] = cid
     chk.check(
-        "07 管理员新增测试课程，自动生成 8 位课程编号",
+        "07 管理员新增测试课程并指定任课教师，自动生成 8 位课程编号",
         r.status == 200 and r.code == 0 and bool(cid) and len(cid) == 8 and cid.isdigit(),
         f"status={r.status} code={r.code} msg={r.message} data={r.data}",
     )
     if not cid:
         raise RuntimeError("创建测试课程失败，后续步骤无法继续")
+    r = api.request("GET", "/api/course/all", token=admin)
+    created_course = next((c for c in (r.data or []) if c.get("courseId") == cid), None)
+    teachers = (created_course or {}).get("teachers") or []
+    chk.check(
+        "07b 新课程默认成绩状态为草稿（Draft），任课教师包含 1098",
+        created_course is not None
+        and created_course.get("gradeStatus") == "Draft"
+        and any(t.get("loginName") == TEST_TEACHER_LOGIN for t in teachers),
+        f"course={created_course}",
+    )
 
     # -- 08 加入培养计划：为专业 1001 的 30 名学生批量建档 --------------------
     r = api.request("GET", "/api/student/list?majorId=1001&page=1&pageSize=10", token=admin)
@@ -404,11 +423,12 @@ def run(api: ApiClient, chk: Checker) -> None:
     admin_slots = [s for s in (d.get("slots") or []) if s.get("courseId") == cid]
     chk.check("11d 管理员课表（全校）包含测试课程 2 个时段", len(admin_slots) == 2, f"len={len(admin_slots)}")
 
-    # -- 12 成绩录入与校验 ---------------------------------------------------
-    r = api.request("GET", f"/api/mark/students?courseId={cid}", token=ctx["teacher"])
+    # -- 12 成绩录入与校验（任课教师 1098；新流程：草稿 → 提交审核 → 审核锁定） --
+    teacher_token = ctx["test_teacher"]
+    r = api.request("GET", f"/api/mark/students?courseId={cid}", token=teacher_token)
     entry_rows = r.data or []
     chk.check(
-        "12a 教师按课程加载名单：共 31 人（专业 30 人 + 测试学生），测试学生在名单内",
+        "12a 任课教师按课程加载名单：共 31 人（专业 30 人 + 测试学生），测试学生在名单内",
         r.status == 200 and len(entry_rows) == 31 and any(x.get("sno") == TEST_STUDENT_SNO for x in entry_rows),
         f"len={len(entry_rows)}",
     )
@@ -416,11 +436,11 @@ def run(api: ApiClient, chk: Checker) -> None:
     r = api.request(
         "POST",
         "/api/mark/save",
-        token=ctx["teacher"],
+        token=teacher_token,
         body={"courseId": cid, "items": [{"sno": TEST_STUDENT_SNO, "mark": TEST_MARK}]},
     )
     chk.check(
-        "12b 教师保存测试学生成绩 88 分（返回 1 条）",
+        "12b 任课教师在草稿状态保存测试学生成绩 88 分（返回 1 条）",
         r.status == 200 and r.code == 0 and r.data == 1,
         f"status={r.status} code={r.code} msg={r.message} data={r.data}",
     )
@@ -428,7 +448,7 @@ def run(api: ApiClient, chk: Checker) -> None:
     r = api.request(
         "POST",
         "/api/mark/save",
-        token=ctx["teacher"],
+        token=teacher_token,
         body={"courseId": cid, "items": [{"sno": TEST_STUDENT_SNO, "mark": 101}]},
     )
     chk.check("12c 成绩 101 超出 0-100 被拒绝", r.code != 0 and ("0 到 100" in r.message or "0-100" in r.message), f"code={r.code} msg={r.message}")
@@ -436,10 +456,116 @@ def run(api: ApiClient, chk: Checker) -> None:
     r = api.request(
         "POST",
         "/api/mark/save",
-        token=ctx["teacher"],
+        token=teacher_token,
         body={"courseId": cid, "items": [{"sno": "2026120", "mark": 70}]},
     )
     chk.check("12d 名单外学号（2026120 不在该课程名单）保存被拒绝", r.code != 0 and "未选修" in r.message, f"code={r.code} msg={r.message}")
+
+    # 12e 非任课教师（1002）对该课程的所有管理操作均被服务端拒绝
+    r = login(api, "1002", "1002@123")
+    teacher2_token = r.data.get("token") if r.code == 0 and r.data else None
+    chk.check("12e 非任课教师 1002 登录成功（用于越权对照）", bool(teacher2_token), f"code={r.code} msg={r.message}")
+    if teacher2_token:
+        denied_msg = "您不是该课程的任课教师"
+        r = api.request("GET", f"/api/mark/students?courseId={cid}", token=teacher2_token)
+        chk.check("12e-1 非任课教师读取名单 → 403", r.status == 403 and denied_msg in r.message, f"status={r.status} msg={r.message}")
+        r = api.request("POST", "/api/mark/save", token=teacher2_token,
+                        body={"courseId": cid, "items": [{"sno": TEST_STUDENT_SNO, "mark": 60}]})
+        chk.check("12e-2 非任课教师保存成绩 → 403", r.status == 403 and denied_msg in r.message, f"status={r.status} msg={r.message}")
+        r = api.request("GET", f"/api/mark/course-stats?courseId={cid}", token=teacher2_token)
+        chk.check("12e-3 非任课教师查看课程统计 → 403", r.status == 403 and denied_msg in r.message, f"status={r.status} msg={r.message}")
+        r = api.request("GET", f"/api/mark/roster/export?courseId={cid}", token=teacher2_token)
+        chk.check("12e-4 非任课教师导出花名册 → 403", r.status == 403 and denied_msg in r.message, f"status={r.status} msg={r.message}")
+        r = api.request("POST", f"/api/mark/submit?courseId={cid}", token=teacher2_token)
+        chk.check("12e-5 非任课教师提交审核 → 403", r.status == 403 and denied_msg in r.message, f"status={r.status} msg={r.message}")
+        r = api.request("GET", f"/api/mark/courses", token=teacher2_token)
+        ids2 = [c.get("courseId") for c in (r.data or [])]
+        chk.check("12e-6 教师 1002 成绩录入课程列表只含本人任课课程（不含测试课程）",
+                  r.status == 200 and cid not in ids2 and "10000003" in ids2, f"ids={ids2}")
+        # 12e-7 本人课程但已锁定（种子 10000003）→ 教师不能直接改
+        r = api.request("POST", "/api/mark/save", token=teacher2_token,
+                        body={"courseId": "10000003", "items": [{"sno": "2026001", "mark": 40}]})
+        chk.check("12e-7 教师修改已锁定课程 10000003 的成绩被拒绝（提示已锁定）",
+                  r.code != 0 and "已锁定" in r.message, f"code={r.code} msg={r.message}")
+    # 验证越权保存未生效
+    r = api.request("GET", f"/api/mark/students?courseId={cid}", token=teacher_token)
+    mark_now = next((x.get("mark") for x in (r.data or []) if x.get("sno") == TEST_STUDENT_SNO), None)
+    chk.check("12e-8 越权保存未落地：测试学生成绩仍为 88", mark_now == TEST_MARK, f"mark={mark_now}")
+
+    # 12f 草稿成绩对学生不可见
+    r = api.request("GET", "/api/mark/my-transcript", token=ctx["test_student"])
+    hit = next((x for x in (r.data or {}).get("items") or [] if x.get("courseId") == cid), None)
+    chk.check("12f 草稿状态学生成绩单不显示成绩（mark 为空）", r.status == 200 and hit is not None and hit.get("mark") is None, f"hit={hit}")
+
+    # 12g/12h 花名册导出与导入（草稿阶段）
+    r = api.request("GET", f"/api/mark/roster/export?courseId={cid}", token=teacher_token)
+    roster_ok = r.status == 200 and len(r.body) > 1500 and r.body[:2] == b"PK"
+    chk.check(f"12g 任课教师导出课程成绩花名册 xlsx（{len(r.body)} 字节）", roster_ok, f"status={r.status} len={len(r.body)}")
+
+    if roster_ok:
+        filename = f"{TEST_COURSE_NAME}-成绩花名册.xlsx"
+        r = api.request(
+            "POST",
+            f"/api/mark/roster/import?courseId={cid}",
+            token=teacher_token,
+            files=(filename, r.body, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+        )
+        d = r.data or {}
+        chk.check(
+            "12h 草稿状态原样回传花名册导入成功：读取 31 行，更新 1 条（2026998 的 88 分），空成绩跳过 30 条，无错误",
+            r.status == 200
+            and r.code == 0
+            and d.get("totalRows") == 31
+            and d.get("updated") == 1
+            and d.get("skipped") == 30
+            and (d.get("errors") or []) == [],
+            f"status={r.status} code={r.code} data={d}",
+        )
+
+    # 12i ~ 12n 提交审核 → 审核锁定 工作流
+    r = api.request("POST", f"/api/mark/submit?courseId={cid}", token=teacher_token)
+    chk.check("12i 任课教师提交审核成功 → 待审核（Submitted）",
+              r.status == 200 and r.code == 0 and (r.data or {}).get("gradeStatus") == "Submitted",
+              f"status={r.status} code={r.code} data={r.data} msg={r.message}")
+
+    r = api.request("GET", "/api/mark/my-transcript", token=ctx["test_student"])
+    hit = next((x for x in (r.data or {}).get("items") or [] if x.get("courseId") == cid), None)
+    chk.check("12j 待审核状态学生成绩单仍不显示成绩", hit is not None and hit.get("mark") is None, f"hit={hit}")
+
+    r = api.request("POST", "/api/mark/save", token=teacher_token,
+                    body={"courseId": cid, "items": [{"sno": TEST_STUDENT_SNO, "mark": 90}]})
+    chk.check("12k 待审核期间教师修改成绩被拒绝（提示已提交审核）", r.code != 0 and "已提交审核" in r.message, f"code={r.code} msg={r.message}")
+
+    r = api.request("POST", f"/api/mark/approve?courseId={cid}", token=teacher_token)
+    chk.check("12l 教师调用审核通过 → 403", r.status == 403, f"status={r.status} msg={r.message}")
+
+    r = api.request("POST", f"/api/mark/approve?courseId={cid}", token=admin)
+    chk.check("12m 管理员审核通过成功 → 已锁定（Locked）",
+              r.status == 200 and r.code == 0 and (r.data or {}).get("gradeStatus") == "Locked",
+              f"status={r.status} code={r.code} data={r.data} msg={r.message}")
+
+    r = api.request("POST", "/api/mark/save", token=teacher_token,
+                    body={"courseId": cid, "items": [{"sno": TEST_STUDENT_SNO, "mark": 90}]})
+    chk.check("12n 锁定后教师修改成绩被拒绝（提示已锁定）", r.code != 0 and "已锁定" in r.message, f"code={r.code} msg={r.message}")
+
+    r = api.request("POST", "/api/mark/save", token=admin,
+                    body={"courseId": cid, "items": [{"sno": TEST_STUDENT_SNO, "mark": 90}]})
+    chk.check("12o 锁定后管理员也不能直接改成绩（提示先退回重审）", r.code != 0 and "退回重审" in r.message, f"code={r.code} msg={r.message}")
+
+    # 12p ~ 12s 退回重审 → 解锁可改 → 重新提交并审核通过
+    r = api.request("POST", f"/api/mark/reject?courseId={cid}", token=admin)
+    chk.check("12p 管理员退回重审成功 → 草稿（Draft）",
+              r.status == 200 and r.code == 0 and (r.data or {}).get("gradeStatus") == "Draft",
+              f"status={r.status} code={r.code} data={r.data} msg={r.message}")
+    r = api.request("POST", "/api/mark/save", token=teacher_token,
+                    body={"courseId": cid, "items": [{"sno": TEST_STUDENT_SNO, "mark": TEST_MARK}]})
+    chk.check("12q 退回后任课教师可重新保存成绩", r.status == 200 and r.code == 0 and r.data == 1, f"code={r.code} msg={r.message}")
+    r = api.request("POST", f"/api/mark/submit?courseId={cid}", token=teacher_token)
+    ok_submit = r.status == 200 and r.code == 0
+    r2 = api.request("POST", f"/api/mark/approve?courseId={cid}", token=admin)
+    chk.check("12r 再次提交并审核通过 → 已锁定",
+              ok_submit and r2.status == 200 and r2.code == 0 and (r2.data or {}).get("gradeStatus") == "Locked",
+              f"submit={ok_submit} approve={r2.status}/{r2.code}")
 
     # -- 13 学生成绩单与 OpenXML 导出 -----------------------------------------
     r = api.request("GET", "/api/mark/my-transcript", token=ctx["test_student"])
@@ -447,7 +573,7 @@ def run(api: ApiClient, chk: Checker) -> None:
     items = d.get("items") or []
     hit = next((x for x in items if x.get("courseId") == cid), None)
     chk.check(
-        "13a 学生成绩单包含测试课程，成绩 88，绩点非空",
+        "13a 审核锁定后学生成绩单可见测试课程成绩 88，绩点非空",
         r.status == 200 and hit is not None and hit.get("mark") == TEST_MARK and hit.get("gradePoint") is not None,
         f"hit={hit}",
     )
@@ -464,7 +590,7 @@ def run(api: ApiClient, chk: Checker) -> None:
         chk.check(f"13b 成绩单导出 {label}（. {fmt}）返回有效 OpenXML 文件（{len(r.body)} 字节）", ok, f"status={r.status} ctype={ctype} len={len(r.body)}")
 
     # -- 14 课程统计 ---------------------------------------------------------
-    r = api.request("GET", f"/api/mark/course-stats?courseId={cid}", token=ctx["teacher"])
+    r = api.request("GET", f"/api/mark/course-stats?courseId={cid}", token=teacher_token)
     s = r.data or {}
     band_map = {b.get("name"): b.get("value") for b in (s.get("bands") or [])}
     chk.check(
@@ -512,30 +638,7 @@ def run(api: ApiClient, chk: Checker) -> None:
     r = api.request("GET", "/api/student/2026001/profile", token=ctx["test_student"])
     chk.check("15c 学生令牌查看他人学业画像返回 403", r.status == 403, f"status={r.status}")
 
-    # -- 16 花名册导出 / 导入闭环 --------------------------------------------
-    r = api.request("GET", f"/api/mark/roster/export?courseId={cid}", token=ctx["teacher"])
-    roster_ok = r.status == 200 and len(r.body) > 1500 and r.body[:2] == b"PK"
-    chk.check(f"16a 教师导出课程成绩花名册 xlsx（{len(r.body)} 字节）", roster_ok, f"status={r.status} len={len(r.body)}")
-
-    if roster_ok:
-        filename = f"{TEST_COURSE_NAME}-成绩花名册.xlsx"
-        r = api.request(
-            "POST",
-            f"/api/mark/roster/import?courseId={cid}",
-            token=ctx["teacher"],
-            files=(filename, r.body, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
-        )
-        d = r.data or {}
-        chk.check(
-            "16b 原样回传花名册导入成功：读取 31 行，更新 1 条（2026998 的 88 分），空成绩跳过 30 条，无错误",
-            r.status == 200
-            and r.code == 0
-            and d.get("totalRows") == 31
-            and d.get("updated") == 1
-            and d.get("skipped") == 30
-            and (d.get("errors") or []) == [],
-            f"status={r.status} code={r.code} data={d}",
-        )
+    # -- 16 花名册导出/导入已前移至 12g/12h（需在草稿阶段进行，锁定后禁止覆盖） --
 
     # -- 17 已出分后不能退选 -------------------------------------------------
     r = api.request("DELETE", f"/api/course-selection/{cid}", token=ctx["test_student"])
@@ -559,19 +662,38 @@ def run(api: ApiClient, chk: Checker) -> None:
         f"data={r.data}",
     )
 
-    r = api.request("GET", f"/api/search?keyword={urllib.parse.quote('冒烟')}", token=ctx["teacher"])
+    r = api.request("GET", f"/api/search?keyword={urllib.parse.quote('冒烟')}", token=ctx["test_teacher"])
     teacher_groups = {g.get("key"): g for g in ((r.data or {}).get("groups") or [])}
     course_items = (teacher_groups.get("course") or {}).get("items") or []
     chk.check(
-        "18c 教师搜索「冒烟」：命中 course 分组，路由 /score/entry，不含 student 分组",
+        "18c 任课教师搜索「冒烟」：命中本人课程分组（label 我的课程），路由 /score/entry，不含 student 分组",
         r.status == 200
         and r.code == 0
         and "course" in teacher_groups
+        and (teacher_groups.get("course") or {}).get("label") == "我的课程（成绩录入）"
         and course_items
         and course_items[0].get("route") == "/score/entry"
         and "student" not in teacher_groups,
         f"groups={list(teacher_groups)}",
     )
+
+    r = api.request("GET", f"/api/search?keyword={urllib.parse.quote('冒烟')}", token=ctx["teacher"])
+    t1_groups = {g.get("key"): g for g in ((r.data or {}).get("groups") or [])}
+    chk.check(
+        "18e 非任课教师 1001 搜索「冒烟」：不命中任何课程（看不到他人的教学班）",
+        r.status == 200 and r.code == 0 and "course" not in t1_groups,
+        f"groups={list(t1_groups)}",
+    )
+
+    if teacher2_token:
+        r = api.request("GET", f"/api/search?keyword={urllib.parse.quote('数据')}", token=teacher2_token)
+        g = find_group(r.data, "course")
+        ids = [((i.get("query") or {}).get("courseId")) for i in ((g or {}).get("items") or [])]
+        chk.check(
+            "18f 教师 1002 搜索「数据」：课程分组仅本人课程（10000003 数据库原理），不含 10000002 数据结构",
+            r.status == 200 and ids == ["10000003"],
+            f"ids={ids} data={r.data}",
+        )
 
     r = api.request("GET", f"/api/search?keyword={urllib.parse.quote('冒烟')}", token=ctx["test_student"])
     student_search_groups = {g.get("key"): g for g in ((r.data or {}).get("groups") or [])}
@@ -799,12 +921,104 @@ def run(api: ApiClient, chk: Checker) -> None:
         f"data={r.data}",
     )
 
-    # -- 22 清理并确认 -------------------------------------------------------
+    # -- 22 权限加固专项（v9）：看板/课表/搜索范围、先修课、账号安全 ----------
+    # 22a 学生不能访问任何看板数据
+    student_denied = []
+    for path in ("/api/dashboard/overview", "/api/dashboard/charts", "/api/dashboard/course-analysis", "/api/dashboard/insights"):
+        r = api.request("GET", path, token=ctx["test_student"])
+        student_denied.append(r.status == 403)
+    chk.check("22a 学生令牌访问看板 overview/charts/course-analysis/insights 全部 403", all(student_denied), f"{student_denied}")
+
+    if teacher2_token:
+        # 22b 教师看板仅本人任课课程（1002：数据库原理 10000003 + 高等数学 10000007）
+        r = api.request("GET", "/api/dashboard/overview", token=teacher2_token)
+        d = r.data or {}
+        chk.check(
+            "22b-1 教师 1002 看板概览：仅本人 2 门课程，不返回教师数（teacherCount=0）",
+            r.status == 200 and r.code == 0 and d.get("courseCount") == 2 and d.get("teacherCount") == 0,
+            f"data={d}",
+        )
+        r = api.request("GET", "/api/dashboard/charts", token=teacher2_token)
+        d = r.data or {}
+        names = sorted(x.get("name") for x in (d.get("selectionsByCourse") or []))
+        chk.check(
+            "22b-2 教师 1002 看板图表：选课分布仅本人课程（数据库原理、高等数学），不含专业均分",
+            r.status == 200 and names == sorted(["数据库原理", "高等数学"]) and (d.get("averageByMajor") or []) == [],
+            f"names={names} avgByMajor={d.get('averageByMajor')}",
+        )
+        r = api.request("GET", "/api/dashboard/course-analysis", token=teacher2_token)
+        ids = sorted(x.get("courseId") for x in (r.data or []))
+        chk.check("22b-3 教师 1002 课程分析仅本人课程 10000003/10000007",
+                  r.status == 200 and ids == ["10000003", "10000007"], f"ids={ids}")
+
+        # 22c 教师课表仅本人课程；不能查看他人课程的排课
+        r = api.request("GET", "/api/schedule/timetable", token=teacher2_token)
+        d = r.data or {}
+        ids = sorted({s.get("courseId") for s in (d.get("slots") or [])})
+        chk.check(
+            "22c-1 教师 1002 课表仅包含本人任课课程（10000003/10000007），不含全校其他课程",
+            r.status == 200 and d.get("role") == "教师" and ids == ["10000003", "10000007"],
+            f"ids={ids}",
+        )
+        r = api.request("GET", "/api/schedule/course/10000001", token=teacher2_token)
+        chk.check("22c-2 教师 1002 查看非任课课程 10000001 的排课 → 403", r.status == 403, f"status={r.status}")
+
+    # 22d 选课先修规则（学生 2026001：数据库原理 40 分不及格 → 软件工程 10000006 被先修阻断；高等数学 10000007 无先修）
+    r = api.request("GET", "/api/course-selection/available", token=ctx["student"])
+    avail = {c.get("courseId"): c for c in (r.data or [])}
+    sg = avail.get("10000006") or {}
+    gs = avail.get("10000007") or {}
+    chk.check(
+        "22d-1 可选课程列表：软件工程标记先修未通过（须先修《数据库原理》），高等数学无先修限制",
+        r.status == 200
+        and sg.get("prerequisiteBlocked") is True
+        and "数据库原理" in (sg.get("prerequisiteMessage") or "")
+        and gs.get("prerequisiteBlocked") is False,
+        f"sg={sg} gs={gs}",
+    )
+    r = api.request("POST", "/api/course-selection", token=ctx["student"], body={"courseId": "10000006"})
+    chk.check(
+        "22d-2 学生选修为先修未通过的软件工程 → 被拒绝（提示先修课程未通过）",
+        r.code != 0 and "先修课程未通过" in r.message and "数据库原理" in r.message,
+        f"code={r.code} msg={r.message}",
+    )
+    r = api.request("POST", "/api/course-selection", token=ctx["student"], body={"courseId": "10000007"})
+    added = r.status == 200 and r.code == 0
+    chk.check("22d-3 学生选修无先修限制的高等数学成功（测后恢复）", added, f"code={r.code} msg={r.message}")
+    if added:
+        r = api.request("DELETE", "/api/course-selection/10000007", token=ctx["student"])
+        chk.check("22d-4 清理：退选高等数学恢复基线", r.status == 200 and r.code == 0, f"code={r.code} msg={r.message}")
+
+    # 22e 账号停用后旧令牌立即失效（用测试教师 1098，测后恢复）
+    if ctx.get("test_teacher_id"):
+        r = api.request("POST", f"/api/user/{ctx['test_teacher_id']}/toggle-available", token=admin)
+        toggled = r.status == 200 and r.code == 0
+        r = api.request("GET", "/api/mark/courses", token=teacher_token)
+        chk.check("22e-1 账号停用后旧令牌访问受保护接口立即返回 401", toggled and r.status == 401, f"toggled={toggled} status={r.status}")
+        r = api.request("POST", f"/api/user/{ctx['test_teacher_id']}/toggle-available", token=admin)
+        ok_restore = r.status == 200 and r.code == 0
+        r = api.request("GET", "/api/mark/courses", token=teacher_token)
+        chk.check("22e-2 恢复启用后旧令牌重新可用（200）", ok_restore and r.status == 200, f"restore={ok_restore} status={r.status}")
+
+    # 22f 登录失败节流：同一登录名连续 5 次密码错误后第 6 次返回 429（用不存在的登录名，避免锁死演示账号）
+    lock_name = "smoke_lock_probe_x"
+    statuses = []
+    for _ in range(5):
+        r = login(api, lock_name, "definitely-wrong")
+        statuses.append(r.status)
+    r6 = login(api, lock_name, "definitely-wrong")
+    chk.check(
+        "22f 连续 5 次登录失败（401）后第 6 次返回 429 并提示临时锁定",
+        statuses == [401] * 5 and r6.status == 429 and "登录失败次数过多" in r6.message,
+        f"statuses={statuses} sixth={r6.status} msg={r6.message}",
+    )
+
+    # -- 23 清理并确认 -------------------------------------------------------
     student_token, ctx["test_student"] = ctx["test_student"], None
     del student_token
     cleanup_test_data(api, admin, course_id=cid, verbose=True)
     chk.check(
-        "22 清理完成：测试课程 / 测试教师 / 测试学生均已删除，演示数据未被改动",
+        "23 清理完成：测试课程 / 测试教师 / 测试学生均已删除，演示数据未被改动",
         find_course_id(api, admin, TEST_COURSE_NAME) is None
         and find_teacher(api, admin, TEST_TEACHER_LOGIN) is None
         and not student_exists(api, admin, TEST_STUDENT_SNO),
@@ -814,7 +1028,7 @@ def run(api: ApiClient, chk: Checker) -> None:
     r = api.request("GET", "/api/dashboard/overview", token=admin)
     d = r.data or {}
     chk.check(
-        "23 清理后看板回到基线：4 专业 / 7 课程 / 120 学生 / 626 条选课记录",
+        "24 清理后看板回到基线：4 专业 / 7 课程 / 120 学生 / 626 条选课记录",
         d.get("majorCount") == 4 and d.get("courseCount") == 7 and d.get("studentCount") == 120 and d.get("selectionCount") == 626,
         f"data={d}",
     )

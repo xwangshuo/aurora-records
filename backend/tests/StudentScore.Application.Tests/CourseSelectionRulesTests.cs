@@ -20,6 +20,7 @@ public class CourseSelectionRulesTests
     private readonly InMemoryCourseRepository _courses = new();
     private readonly InMemoryMarkRepository _marks;
     private readonly InMemoryCourseScheduleRepository _schedules = new();
+    private readonly InMemoryCoursePrerequisiteRepository _prerequisites = new();
     private readonly InMemorySystemSettingRepository _settingsRepo = new();
     private readonly SettingsService _settings;
     private readonly CourseSelectionService _service;
@@ -28,7 +29,7 @@ public class CourseSelectionRulesTests
     {
         _marks = new InMemoryMarkRepository { Courses = _courses };
         _settings = new SettingsService(_settingsRepo);
-        _service = new CourseSelectionService(_current, _courses, _marks, _schedules, _settings);
+        _service = new CourseSelectionService(_current, _courses, _marks, _schedules, _prerequisites, _settings);
     }
 
     private static CourseSchedule Slot(int weekday, int start, int end, string weekRange = "1-16周") =>

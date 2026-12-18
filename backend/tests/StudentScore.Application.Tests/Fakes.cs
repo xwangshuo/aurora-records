@@ -171,6 +171,95 @@ internal sealed class InMemoryCourseRepository : ICourseRepository
 
     public Task<string?> GetMaxIdAsync() =>
         Task.FromResult(Courses.Count == 0 ? null : Courses.Max(c => c.CourseID));
+
+    public Task<bool> UpdateGradeStatusAsync(string courseId, string gradeStatus)
+    {
+        var course = Courses.FirstOrDefault(c => c.CourseID == courseId);
+        if (course is null) return Task.FromResult(false);
+        course.GradeStatus = gradeStatus;
+        return Task.FromResult(true);
+    }
+}
+
+/// <summary>内存版任课关系仓储。</summary>
+internal sealed class InMemoryCourseTeacherRepository : ICourseTeacherRepository
+{
+    public List<CourseTeacher> Links { get; } = [];
+
+    public InMemoryUserRepository? Users { get; set; }
+
+    public IReadOnlyList<long> TeacherIdsOf(string courseId) =>
+        Links.Where(l => l.CourseID == courseId).Select(l => l.TeacherUserID).OrderBy(x => x).ToList();
+
+    public void Bind(string courseId, params long[] teacherUserIds)
+    {
+        foreach (var uid in teacherUserIds)
+        {
+            if (!Links.Any(l => l.CourseID == courseId && l.TeacherUserID == uid))
+            {
+                Links.Add(new CourseTeacher { CourseID = courseId, TeacherUserID = uid });
+            }
+        }
+    }
+
+    public Task<IReadOnlyList<long>> GetTeacherIdsByCourseAsync(string courseId) =>
+        Task.FromResult<IReadOnlyList<long>>(TeacherIdsOf(courseId));
+
+    public Task<IReadOnlyList<string>> GetCourseIdsByTeacherAsync(long teacherUserId) =>
+        Task.FromResult<IReadOnlyList<string>>(
+            Links.Where(l => l.TeacherUserID == teacherUserId).Select(l => l.CourseID).OrderBy(x => x).ToList());
+
+    public Task<bool> ExistsAsync(string courseId, long teacherUserId) =>
+        Task.FromResult(Links.Any(l => l.CourseID == courseId && l.TeacherUserID == teacherUserId));
+
+    public Task<IReadOnlyList<CourseTeacherRow>> GetAllWithUserAsync()
+    {
+        var rows = Links.Select(l =>
+        {
+            var user = Users?.Users.FirstOrDefault(u => u.UserID == l.TeacherUserID);
+            return new CourseTeacherRow
+            {
+                CourseID = l.CourseID,
+                UserID = l.TeacherUserID,
+                LoginName = user?.LoginName ?? string.Empty,
+                Name = user?.Name ?? string.Empty,
+            };
+        }).ToList();
+        return Task.FromResult<IReadOnlyList<CourseTeacherRow>>(rows);
+    }
+
+    public Task ReplaceAsync(string courseId, IReadOnlyList<long> teacherUserIds)
+    {
+        Links.RemoveAll(l => l.CourseID == courseId);
+        foreach (var uid in teacherUserIds.Distinct())
+        {
+            Links.Add(new CourseTeacher { CourseID = courseId, TeacherUserID = uid });
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteByCourseAsync(string courseId)
+    {
+        Links.RemoveAll(l => l.CourseID == courseId);
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>内存版课程先修关系仓储。</summary>
+internal sealed class InMemoryCoursePrerequisiteRepository : ICoursePrerequisiteRepository
+{
+    public List<CoursePrerequisite> Items { get; } = [];
+
+    public void Add(string courseId, string prerequisiteId) =>
+        Items.Add(new CoursePrerequisite { CourseID = courseId, PrerequisiteCourseID = prerequisiteId });
+
+    public Task<IReadOnlyList<string>> GetPrerequisiteIdsAsync(string courseId) =>
+        Task.FromResult<IReadOnlyList<string>>(
+            Items.Where(x => x.CourseID == courseId).Select(x => x.PrerequisiteCourseID).OrderBy(x => x).ToList());
+
+    public Task<IReadOnlyList<CoursePrerequisite>> GetAllAsync() =>
+        Task.FromResult<IReadOnlyList<CoursePrerequisite>>(Items.ToList());
 }
 
 /// <summary>内存版专业仓储（仅实现学生服务测试用到的方法）。</summary>
@@ -404,6 +493,8 @@ internal sealed class InMemoryMarkRepository : IMarkRepository
                     Credit = course?.Credit,
                     Mark = m.MarkValue,
                     HasMark = m.MarkValue.HasValue,
+                    // 内存替身：未配置课程时按已发布处理（与既有测试兼容）；新测试可显式设置 Draft/Submitted 验证脱敏。
+                    GradeStatus = course?.GradeStatus ?? "Locked",
                     InPlan = PlanPairs.Contains((sno, m.CourseID)),
                 };
             })
@@ -455,6 +546,39 @@ internal sealed class InMemoryMarkRepository : IMarkRepository
             var mine = Marks.Where(m => m.Sno == student.Sno).ToList();
             var graded = mine.Where(m => m.MarkValue.HasValue).ToList();
 
+            rows.Add(new StudentAcademicRow
+            {
+                Sno = student.Sno,
+                Name = student.Name,
+                Gender = student.Gender,
+                MajorID = student.MajorID,
+                MajorName = Students!.MajorNames.GetValueOrDefault(student.MajorID),
+                GradedCount = graded.Count,
+                FailedCount = graded.Count(m => !GradeRules.IsPassed(m.MarkValue!.Value)),
+                AverageScore = graded.Count == 0
+                    ? 0m
+                    : Math.Round(graded.Average(m => (decimal)m.MarkValue!.Value), 2),
+                EarnedCredit = graded
+                    .Where(m => GradeRules.IsPassed(m.MarkValue!.Value))
+                    .Sum(m => FindCourse(m.CourseID)?.Credit ?? 0m),
+                TotalCredit = mine.Sum(m => FindCourse(m.CourseID)?.Credit ?? 0m),
+            });
+        }
+
+        return Task.FromResult<IReadOnlyList<StudentAcademicRow>>(rows);
+    }
+
+    public Task<IReadOnlyList<StudentAcademicRow>> GetStudentAcademicsByCoursesAsync(IReadOnlyList<string> courseIds)
+    {
+        if (courseIds.Count == 0) return Task.FromResult<IReadOnlyList<StudentAcademicRow>>([]);
+        var allowed = courseIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var rows = new List<StudentAcademicRow>();
+        foreach (var student in Students?.Students ?? [])
+        {
+            var mine = Marks.Where(m => m.Sno == student.Sno && allowed.Contains(m.CourseID)).ToList();
+            if (mine.Count == 0) continue;
+
+            var graded = mine.Where(m => m.MarkValue.HasValue).ToList();
             rows.Add(new StudentAcademicRow
             {
                 Sno = student.Sno,

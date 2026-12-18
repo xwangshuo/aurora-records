@@ -19,7 +19,9 @@ public class MarkRosterServiceTests
     private readonly FakeRosterReader _reader = new();
     private readonly FakeRosterExporter _exporter = new();
     private readonly FakeUnitOfWork _uow = new();
-    private readonly FakeScoreNotificationPublisher _notifier = new();
+    private readonly FakeScoreNotificationPublisher _notifier = new();   // 保留替身用于断言「导入草稿不推送通知」
+    private readonly FakeCurrentUser _current = new() { RoleName = RoleNames.Admin, UserId = 1 };
+    private readonly InMemoryCourseTeacherRepository _courseTeachers = new();
     private readonly MarkRosterService _service;
 
     public MarkRosterServiceTests()
@@ -39,7 +41,8 @@ public class MarkRosterServiceTests
             new Mark { Sno = "2026002", CourseID = CourseId },
             new Mark { Sno = "2026003", CourseID = CourseId },
         ]);
-        _service = new MarkRosterService(_courses, _marks, _reader, _exporter, _uow, _notifier);
+        // 既有测试覆盖管理员口径（草稿状态可导入）；教师任课校验见 RolePermissionTests。
+        _service = new MarkRosterService(_courses, _marks, _courseTeachers, _current, _reader, _exporter, _uow);
     }
 
     private static RosterImportRow Row(int rowNumber, string sno, int? mark, string rawMark) => new()
@@ -99,11 +102,8 @@ public class MarkRosterServiceTests
         Assert.Equal(1, _uow.CommitCount);
         Assert.Equal(0, _uow.RollbackCount);
 
-        // 写入成功后沿用成绩发布通知链路，只通知本次成功写入的学生
-        var call = Assert.Single(_notifier.Calls);
-        Assert.Equal(CourseId, call.CourseId);
-        Assert.Equal("C语言程序设计", call.CourseName);
-        Assert.Equal(new[] { "2026001" }, call.StudentNos.ToArray());
+        // 导入只写入草稿成绩，不直接向学生推送；成绩发布通知在管理员审核通过（锁定）后统一发送。
+        Assert.Empty(_notifier.Calls);
     }
 
     [Fact]

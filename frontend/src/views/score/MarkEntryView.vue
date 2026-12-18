@@ -7,10 +7,12 @@ import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Check,
+  CircleCheck,
   Clock,
   Download,
   EditPen,
   Files,
+  Lock,
   Medal,
   RefreshLeft,
   Upload,
@@ -18,6 +20,7 @@ import {
 } from '@element-plus/icons-vue'
 import { markApi } from '@/api'
 import { useCountUp } from '@/composables/useCountUp'
+import { useUserStore } from '@/stores/user'
 import { downloadBlob } from '@/utils/download'
 import type { CourseStats, MarkCourse, MarkEntry, RosterImportResult } from '@/types'
 
@@ -75,9 +78,49 @@ let studentsRequestSeq = 0
 /** 统计请求序号：与名单同理，快速切换课程时丢弃过期统计 */
 let statsRequestSeq = 0
 
+const userStore = useUserStore()
+const isAdmin = computed(() => userStore.isAdmin)
+
 const currentCourse = computed(
   () => courses.value.find((course) => course.courseId === currentCourseId.value) ?? null
 )
+
+/** 成绩状态：Draft 草稿（可录入）/ Submitted 待审核（仅管理员可改）/ Locked 已锁定（任何人不可直接改） */
+const gradeStatus = computed(() => currentCourse.value?.gradeStatus ?? 'Draft')
+const gradeStatusLabel = computed(
+  () => currentCourse.value?.gradeStatusLabel ?? ({ Draft: '草稿', Submitted: '待审核', Locked: '已锁定' }[gradeStatus.value] ?? '草稿')
+)
+/** 可编辑性：草稿所有人可改；待审核仅管理员可改；已锁定一律不可直接改（需管理员退回重审）。 */
+const canEdit = computed(() => {
+  if (!currentCourse.value) return false
+  if (gradeStatus.value === 'Draft') return true
+  if (gradeStatus.value === 'Submitted') return isAdmin.value
+  return false
+})
+/** 提交审核：草稿状态且已保存至少一名学生成绩 */
+const canSubmit = computed(
+  () => !!currentCourse.value && gradeStatus.value === 'Draft' && (currentCourse.value.gradedCount ?? 0) > 0
+)
+const canApprove = computed(() => isAdmin.value && !!currentCourse.value && gradeStatus.value === 'Submitted')
+const canReject = computed(
+  () => isAdmin.value && !!currentCourse.value && (gradeStatus.value === 'Submitted' || gradeStatus.value === 'Locked')
+)
+/** 当前角色在锁定状态下的提示文案 */
+const lockHint = computed(() => {
+  if (gradeStatus.value === 'Locked') {
+    return isAdmin.value
+      ? '成绩已锁定，学生端已可查询该课程成绩；如需调整请先「退回重审」解锁后再修改。'
+      : '成绩已锁定，学生端已可查询该课程成绩；如需调整请联系教务处退回重审。'
+  }
+  if (gradeStatus.value === 'Submitted') {
+    return isAdmin.value
+      ? '成绩已提交审核：管理员可直接修改，或点击「审核通过」发布成绩 /「退回重审」退回教师修改。'
+      : '成绩已提交审核，等待教务审核期间不能修改，请联系教务处。'
+  }
+  return ''
+})
+
+const workflowBusy = ref(false)
 
 const statsBands = computed(() => stats.value?.bands ?? [])
 const statsHasData = computed(() => (stats.value?.gradedCount ?? 0) > 0)
@@ -235,7 +278,7 @@ const filteredRows = computed(() => {
 })
 
 const saveDisabled = computed(
-  () => saving.value || !currentCourseId.value || rows.value.length === 0
+  () => saving.value || !currentCourseId.value || rows.value.length === 0 || !canEdit.value
 )
 
 function rowStatus(row: EditableMarkRow): { label: string; className: string } {
@@ -443,6 +486,10 @@ async function handleSave(): Promise<void> {
     ElMessage.warning('请先选择课程')
     return
   }
+  if (!canEdit.value) {
+    ElMessage.warning(lockHint.value || '当前成绩状态不可修改')
+    return
+  }
   if (rows.value.length === 0) {
     ElMessage.warning('该课程暂无可录入的学生')
     return
@@ -493,7 +540,7 @@ async function handleSave(): Promise<void> {
       currentCourseId.value,
       items.map((item) => ({ sno: item.sno, mark: item.mark }))
     )
-    ElMessage.success(`成绩已保存，共更新 ${count} 条记录`)
+    ElMessage.success(`成绩已保存为草稿，共更新 ${count} 条记录`)
     await loadCourses()
     await loadStudents(currentCourseId.value)
     await loadCourseStats(currentCourseId.value)
@@ -501,6 +548,96 @@ async function handleSave(): Promise<void> {
     // http 拦截器已用 ElMessage 展示后端 message
   } finally {
     saving.value = false
+  }
+}
+
+/** 状态流转后刷新课程（状态/进度）、名单与统计 */
+async function refreshAfterWorkflow(): Promise<void> {
+  const courseId = currentCourseId.value
+  await loadCourses()
+  if (!courseId || !courses.value.some((c) => c.courseId === courseId)) return
+  await Promise.all([loadStudents(courseId), loadCourseStats(courseId)])
+}
+
+/** 提交审核：草稿 → 待审核（提交后教师不可再改，等待教务审核锁定） */
+async function handleSubmit(): Promise<void> {
+  if (!currentCourseId.value || !canSubmit.value) return
+  const courseName = currentCourse.value?.courseName ?? '当前课程'
+  if (isDirty.value) {
+    ElMessage.warning('有未保存的修改，请先保存为草稿再提交审核')
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      `提交「${courseName}」成绩后将进入教务审核，审核期间教师不能修改。确认提交审核吗？`,
+      '提交审核',
+      { confirmButtonText: '提交审核', cancelButtonText: '继续检查', type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  workflowBusy.value = true
+  try {
+    const result = await markApi.submit(currentCourseId.value)
+    ElMessage.success(`「${courseName}」${result.gradeStatusLabel === '待审核' ? '成绩已提交审核，等待教务审核通过' : '状态已更新'}`)
+    await refreshAfterWorkflow()
+  } catch {
+    // http 拦截器已用 ElMessage 展示后端 message
+  } finally {
+    workflowBusy.value = false
+  }
+}
+
+/** 审核通过（仅管理员）：待审核 → 已锁定，并发布成绩通知 */
+async function handleApprove(): Promise<void> {
+  if (!currentCourseId.value || !canApprove.value) return
+  const courseName = currentCourse.value?.courseName ?? '当前课程'
+  try {
+    await ElMessageBox.confirm(
+      `审核通过后「${courseName}」成绩将被锁定并发布到学生端（学生可查询并收到出分通知），锁定后不能直接修改。确认审核通过吗？`,
+      '审核通过',
+      { confirmButtonText: '审核通过', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  workflowBusy.value = true
+  try {
+    const result = await markApi.approve(currentCourseId.value)
+    ElMessage.success(`「${courseName}」${result.gradeStatusLabel === '已锁定' ? '审核通过，成绩已锁定并发布' : '状态已更新'}`)
+    await refreshAfterWorkflow()
+  } catch {
+    // http 拦截器已用 ElMessage 展示后端 message
+  } finally {
+    workflowBusy.value = false
+  }
+}
+
+/** 退回重审（仅管理员）：待审核/已锁定 → 草稿 */
+async function handleReject(): Promise<void> {
+  if (!currentCourseId.value || !canReject.value) return
+  const courseName = currentCourse.value?.courseName ?? '当前课程'
+  const wasLocked = gradeStatus.value === 'Locked'
+  try {
+    await ElMessageBox.confirm(
+      wasLocked
+        ? `确认将已锁定的「${courseName}」成绩退回重审（解锁为草稿）吗？解锁后学生端将暂时看不到该课程成绩，修改完成后需重新提交审核。`
+        : `确认将「${courseName}」成绩退回教师修改（草稿）吗？`,
+      '退回重审',
+      { confirmButtonText: '退回重审', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  workflowBusy.value = true
+  try {
+    await markApi.reject(currentCourseId.value)
+    ElMessage.success(`「${courseName}」已退回重审（草稿），可重新修改并提交审核`)
+    await refreshAfterWorkflow()
+  } catch {
+    // http 拦截器已用 ElMessage 展示后端 message
+  } finally {
+    workflowBusy.value = false
   }
 }
 
@@ -528,6 +665,10 @@ async function handleExportRoster(): Promise<void> {
 function triggerRosterImport(): void {
   if (!currentCourseId.value) {
     ElMessage.warning('请先选择课程')
+    return
+  }
+  if (!canEdit.value) {
+    ElMessage.warning(lockHint.value || '当前成绩状态不可导入覆盖')
     return
   }
   if (rosterImporting.value) return
@@ -652,11 +793,21 @@ onBeforeUnmount(() => {
         <span class="eyebrow-line">学籍档案 · 成绩管理</span>
         <h1 class="page-head__title">录入成绩</h1>
         <p class="page-head__desc">
-          按课程登记百分制成绩，保存后学生端即时收到出分提醒；留空表示未出分，保存时只提交已填写的分数。
+          任课教师管理本人教学班：按课程登记百分制成绩，保存为草稿；提交审核并经教务审核锁定后，学生端才可查询该课程成绩。
         </p>
       </div>
-      <div class="page-head__actions">
+      <div class="page-head__actions mark-workflow-actions">
+        <el-tag
+          v-if="currentCourse"
+          class="mark-status-tag"
+          :type="gradeStatus === 'Locked' ? 'success' : gradeStatus === 'Submitted' ? 'warning' : 'info'"
+          effect="light"
+          round
+        >
+          {{ gradeStatusLabel }}
+        </el-tag>
         <el-button
+          v-if="!isAdmin && currentCourse"
           type="primary"
           :icon="Check"
           :loading="saving"
@@ -665,8 +816,43 @@ onBeforeUnmount(() => {
         >
           保存成绩
         </el-button>
+        <el-button
+          v-if="currentCourse && (isAdmin || gradeStatus === 'Draft')"
+          type="success"
+          :icon="Upload"
+          :loading="workflowBusy"
+          :disabled="!canSubmit || saving || isDirty || studentsLoading"
+          @click="handleSubmit"
+        >
+          提交审核
+        </el-button>
+        <el-button
+          v-if="canApprove"
+          type="success"
+          :icon="CircleCheck"
+          :loading="workflowBusy"
+          :disabled="saving"
+          @click="handleApprove"
+        >
+          审核通过
+        </el-button>
+        <el-button
+          v-if="canReject"
+          type="warning"
+          :icon="RefreshLeft"
+          :loading="workflowBusy"
+          :disabled="saving"
+          @click="handleReject"
+        >
+          退回重审
+        </el-button>
       </div>
     </header>
+
+    <div v-if="currentCourse && lockHint" class="mark-lock-banner reveal" :class="{ 'mark-lock-banner--locked': gradeStatus === 'Locked' }">
+      <el-icon><Lock /></el-icon>
+      <span>{{ lockHint }}</span>
+    </div>
 
     <section class="metric-strip reveal" style="--cols: 4">
       <div class="metric metric--rich">
@@ -731,7 +917,7 @@ onBeforeUnmount(() => {
             <div class="course-option">
               <span class="course-option__name">{{ item.courseName }}</span>
               <span class="course-option__meta num">
-                已出分 {{ item.gradedCount }} / {{ item.totalCount }}
+                {{ item.gradeStatusLabel || '草稿' }} · 已出分 {{ item.gradedCount }} / {{ item.totalCount }}
               </span>
             </div>
           </el-option>
@@ -761,7 +947,8 @@ onBeforeUnmount(() => {
           size="small"
           :icon="Upload"
           :loading="rosterImporting"
-          :disabled="!currentCourseId || saving || rosterImporting || rosterExporting"
+          :disabled="!currentCourseId || !canEdit || saving || rosterImporting || rosterExporting"
+          :title="!canEdit ? lockHint : '仅草稿状态（或管理员在待审核状态）可导入覆盖'"
           @click="triggerRosterImport"
         >
           导入成绩
@@ -1009,6 +1196,7 @@ onBeforeUnmount(() => {
                     :class="{ 'is-invalid': row.error }"
                     placeholder="未录入"
                     inputmode="numeric"
+                    :disabled="!canEdit"
                     :aria-invalid="!!row.error"
                     :aria-label="`${row.name}的成绩，0 到 100`"
                     @input="onMarkInput(row)"
@@ -1037,7 +1225,9 @@ onBeforeUnmount(() => {
 
           <div class="grade-foot">
             <div class="grade-foot__meta">
-              <span class="text-soft">留空表示未出分；保存时只提交已填写的成绩。</span>
+              <span class="text-soft">
+                留空表示未出分；保存时只提交已填写的成绩。保存为草稿不影响学生端，审核锁定后学生才可查询。
+              </span>
               <span class="text-soft">
                 当前显示 <span class="num">{{ filteredRows.length }}</span> 人
               </span>
@@ -1048,7 +1238,7 @@ onBeforeUnmount(() => {
               </span>
               <el-button
                 :icon="RefreshLeft"
-                :disabled="!isDirty || saving"
+                :disabled="!isDirty || saving || !canEdit"
                 @click="handleReset"
               >
                 重置修改
@@ -1060,7 +1250,7 @@ onBeforeUnmount(() => {
                 :disabled="saveDisabled"
                 @click="handleSave"
               >
-                保存成绩
+                保存草稿
               </el-button>
             </div>
           </div>
@@ -1130,6 +1320,38 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.mark-workflow-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mark-status-tag {
+  margin-right: 4px;
+  font-weight: 600;
+}
+
+.mark-lock-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #8a5a00;
+  background: #fff7e6;
+  border: 1px solid #ffe0a3;
+  border-radius: var(--radius-m);
+}
+
+.mark-lock-banner--locked {
+  color: #1f6f4a;
+  background: #ecf9f1;
+  border-color: #b7e4c7;
+}
+
 .metric-strip {
   margin-bottom: 16px;
 }

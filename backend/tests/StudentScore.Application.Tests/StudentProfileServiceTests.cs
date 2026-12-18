@@ -24,9 +24,9 @@ public class StudentProfileServiceTests
     {
         _courses.Courses.AddRange(
         [
-            new Course { CourseID = C1, CourseName = "C语言程序设计", Hours = 64, Credit = 4m },
-            new Course { CourseID = C2, CourseName = "高等数学", Hours = 64, Credit = 3m },
-            new Course { CourseID = C3, CourseName = "数据结构", Hours = 48, Credit = 2m },
+            new Course { CourseID = C1, CourseName = "C语言程序设计", Hours = 64, Credit = 4m, GradeStatus = GradeStatuses.Locked },
+            new Course { CourseID = C2, CourseName = "高等数学", Hours = 64, Credit = 3m, GradeStatus = GradeStatuses.Locked },
+            new Course { CourseID = C3, CourseName = "数据结构", Hours = 48, Credit = 2m, GradeStatus = GradeStatuses.Locked },
         ]);
         _students.MajorNames["1001"] = "计算机科学与技术";
         _students.MajorNames["1002"] = "软件工程";

@@ -96,14 +96,22 @@ function capacityText(course: AvailableCourse): string {
   return `${course.enrolledCount}/${course.capacity} 人${remaining}`
 }
 
-/** 选课按钮是否禁用：窗口关闭 / 满员 / 时间冲突 */
+/** 选课按钮是否禁用：窗口关闭 / 满员 / 时间冲突 / 先修课程未通过 */
 function selectDisabled(course: AvailableCourse): boolean {
-  return !windowOpen.value || course.full || Boolean(course.conflict)
+  return (
+    !windowOpen.value ||
+    course.full ||
+    Boolean(course.conflict) ||
+    Boolean(course.prerequisiteBlocked)
+  )
 }
 
 /** 禁用原因文案，配合 el-tooltip 展示 */
 function selectDisabledReason(course: AvailableCourse): string {
   if (!windowOpen.value) return '当前不在选课开放时间内'
+  if (course.prerequisiteBlocked) {
+    return `先修课程未通过：须先修读并通过${course.prerequisiteMessage || '课程先修要求'}`
+  }
   if (course.full) return '名额已满'
   if (course.conflict) return course.conflict
   return ''
@@ -224,6 +232,11 @@ async function refreshAll(): Promise<void> {
 /** 选课 */
 async function handleSelect(course: AvailableCourse): Promise<void> {
   if (actionCourseId.value) return
+  if (course.prerequisiteBlocked) {
+    ElMessage.warning(`先修课程未通过：须先修读并通过${course.prerequisiteMessage || '课程先修要求'}`)
+    return
+  }
+  if (!windowOpen.value || course.full || course.conflict) return
   try {
     await ElMessageBox.confirm(
       `确认选修「${course.courseName}」？该课程 ${formatCredit(course.credit)} 学分、${course.hours} 学时，属于${course.inPlan ? '计划内' : '计划外'}课程。`,
@@ -293,7 +306,7 @@ onMounted(refreshAll)
         <span class="eyebrow-line">学籍档案 · 选课</span>
         <h1 class="page-head__title">选课中心</h1>
         <p class="page-head__desc">
-          已选课程与可选课程分开列示；教学计划内课程优先展示，已出分课程不可退选。
+          已选课程与可选课程分开列示；教学计划内课程优先展示，先修课程未通过不可选修，已出分（审核发布后）课程不可退选。
         </p>
       </div>
       <div class="page-head__actions">
@@ -339,6 +352,7 @@ onMounted(refreshAll)
                 : formatCredit(rules.remainingCredits)
             }}
           </span>
+          <span>选课规则：先修课程须已修读且成绩合格（教务审核发布后）</span>
         </div>
       </template>
     </el-alert>
@@ -511,7 +525,7 @@ onMounted(refreshAll)
         <div class="panel__head">
           <div class="panel__titles">
             <h2 class="panel__title">可选课程</h2>
-            <p class="panel__sub">计划内课程优先展示 · 共 {{ available.length }} 门 · 双击卡片可快速选课</p>
+            <p class="panel__sub">计划内课程优先展示 · 共 {{ available.length }} 门 · 先修未通过课程不可选修</p>
           </div>
           <div class="panel__actions">
             <span class="pill pill--success">
@@ -552,6 +566,9 @@ onMounted(refreshAll)
                     <span v-if="row.full" class="pill pill--danger">
                       <span class="pill__dot" />已满
                     </span>
+                    <span v-if="row.prerequisiteBlocked" class="pill pill--danger">
+                      <span class="pill__dot" />先修未通过
+                    </span>
                   </div>
                   <div class="sel-card__bottom">
                     <span class="sel-card__code num">{{ row.courseId }}</span>
@@ -559,6 +576,9 @@ onMounted(refreshAll)
                       {{ formatCredit(row.credit) }} 学分 · {{ row.hours }} 学时
                     </span>
                     <span class="sel-card__meta num">{{ capacityText(row) }}</span>
+                  </div>
+                  <div v-if="row.prerequisiteBlocked" class="sel-card__conflict">
+                    先修课程未通过：须先修读并通过{{ row.prerequisiteMessage || '课程先修要求' }}
                   </div>
                   <div v-if="row.conflict" class="sel-card__conflict">{{ row.conflict }}</div>
                 </div>

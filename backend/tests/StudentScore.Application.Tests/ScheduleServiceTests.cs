@@ -11,8 +11,9 @@ namespace StudentScore.Application.Tests;
 /// </summary>
 public class ScheduleServiceTests
 {
-    private readonly FakeCurrentUser _current = new();
+    private readonly FakeCurrentUser _current = new() { RoleName = RoleNames.Admin, UserId = 1 };
     private readonly InMemoryCourseRepository _courses = new();
+    private readonly InMemoryCourseTeacherRepository _courseTeachers = new();
     private readonly InMemoryCourseScheduleRepository _schedules = new();
     private readonly InMemoryMarkRepository _marks;
     private readonly FakeUnitOfWork _uow = new();
@@ -21,7 +22,7 @@ public class ScheduleServiceTests
     public ScheduleServiceTests()
     {
         _marks = new InMemoryMarkRepository { Courses = _courses };
-        _service = new ScheduleService(_current, _courses, _schedules, _marks, _uow);
+        _service = new ScheduleService(_current, _courses, _courseTeachers, _schedules, _marks, _uow);
 
         _courses.Courses.AddRange(
         [
@@ -109,9 +110,17 @@ public class ScheduleServiceTests
     [Theory]
     [InlineData(RoleNames.Teacher)]
     [InlineData(RoleNames.Admin)]
-    public async Task GetTimetableAsync_教师与管理员_返回全校排课(string role)
+    public async Task GetTimetableAsync_教师与管理员_管理员全校_教师仅本人任课课程(string role)
     {
         _current.RoleName = role;
+        if (role == RoleNames.Teacher)
+        {
+            // 教师仅任教 10000001 与 10000003，不应看到 10000002。
+            _current.UserId = 7;
+            _courseTeachers.Bind("10000001", 7);
+            _courseTeachers.Bind("10000003", 7);
+        }
+
         _schedules.Schedules.AddRange(
         [
             Stored(1, "10000001", 1, 1, 2),
@@ -122,8 +131,42 @@ public class ScheduleServiceTests
         var result = await _service.GetTimetableAsync();
 
         Assert.Equal(role, result.Role);
-        Assert.Equal(3, result.Slots.Count);
-        Assert.Equal(new[] { "10000001", "10000002", "10000003" }, result.Slots.Select(s => s.CourseID).ToArray());
+        if (role == RoleNames.Teacher)
+        {
+            Assert.Equal(2, result.Slots.Count);
+            Assert.Equal(new[] { "10000001", "10000003" }, result.Slots.Select(s => s.CourseID).ToArray());
+        }
+        else
+        {
+            Assert.Equal(3, result.Slots.Count);
+            Assert.Equal(new[] { "10000001", "10000002", "10000003" }, result.Slots.Select(s => s.CourseID).ToArray());
+        }
+    }
+
+    [Fact]
+    public async Task GetCourseScheduleAsync_教师非任课课程_抛403()
+    {
+        _current.RoleName = RoleNames.Teacher;
+        _current.UserId = 7;
+        _courseTeachers.Bind("10000002", 7);
+
+        var ex = await Assert.ThrowsAsync<BusinessException>(() => _service.GetCourseScheduleAsync("10000001"));
+
+        Assert.Equal(403, ex.StatusCode);
+        Assert.Contains("不是该课程的任课教师", ex.Message);
+    }
+
+    [Fact]
+    public async Task SaveCourseScheduleAsync_非管理员_抛403()
+    {
+        _current.RoleName = RoleNames.Teacher;
+        _current.UserId = 7;
+        _courseTeachers.Bind("10000001", 7);
+
+        var ex = await Assert.ThrowsAsync<BusinessException>(() =>
+            _service.SaveCourseScheduleAsync("10000001", new SaveCourseScheduleRequest { Slots = [Slot()] }));
+
+        Assert.Equal(403, ex.StatusCode);
     }
 
     [Fact]
