@@ -2,7 +2,7 @@
 // 账号管理共用面板：管理员 / 教师两种角色，除名词与校验规则外行为一致。
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
-import { Plus, Refresh, Search } from '@element-plus/icons-vue'
+import { CircleCheck, Clock, Plus, Refresh, Search, User } from '@element-plus/icons-vue'
 import { userApi } from '@/api'
 import type { UserItem } from '@/types'
 
@@ -60,6 +60,15 @@ const filtered = computed(() => {
 
 const activeCount = computed(() => list.value.filter((item) => item.isAvailable).length)
 const disabledCount = computed(() => list.value.filter((item) => !item.isAvailable).length)
+
+/** 头像渐变按姓名散列取色，保证同一人颜色稳定 */
+const AVATAR_TONES = ['avatar--violet', 'avatar--cyan', 'avatar--mint', 'avatar--pink', 'avatar--amber']
+
+function avatarTone(name: string): string {
+  let hash = 0
+  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0
+  return AVATAR_TONES[hash % AVATAR_TONES.length]
+}
 
 async function loadData(): Promise<void> {
   loading.value = true
@@ -188,20 +197,29 @@ onMounted(loadData)
     </header>
 
     <section class="metric-strip reveal" style="--cols: 3">
-      <div class="metric">
-        <div class="metric__label">账号总数</div>
-        <div class="metric__value num">{{ list.length }}<span class="metric__unit">个</span></div>
-        <div class="metric__note">仅统计{{ noun }}角色</div>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-violet"><el-icon><User /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__label">账号总数</div>
+          <div class="metric__value num">{{ list.length }}<span class="metric__unit">个</span></div>
+          <div class="metric__note">仅统计{{ noun }}角色</div>
+        </div>
       </div>
-      <div class="metric">
-        <div class="metric__label">正常账号</div>
-        <div class="metric__value num">{{ activeCount }}<span class="metric__unit">个</span></div>
-        <div class="metric__note">可正常登录</div>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-mint"><el-icon><CircleCheck /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__label">正常账号</div>
+          <div class="metric__value num">{{ activeCount }}<span class="metric__unit">个</span></div>
+          <div class="metric__note">可正常登录</div>
+        </div>
       </div>
-      <div class="metric">
-        <div class="metric__label">已停用</div>
-        <div class="metric__value num">{{ disabledCount }}<span class="metric__unit">个</span></div>
-        <div class="metric__note">登录时会被拒绝</div>
+      <div class="metric metric--rich">
+        <span class="metric__icon is-amber"><el-icon><Clock /></el-icon></span>
+        <div class="metric__body">
+          <div class="metric__label">已停用</div>
+          <div class="metric__value num">{{ disabledCount }}<span class="metric__unit">个</span></div>
+          <div class="metric__note">登录时会被拒绝</div>
+        </div>
       </div>
     </section>
 
@@ -234,7 +252,16 @@ onMounted(loadData)
             <span class="num">{{ row.loginName }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="name" label="姓名" min-width="140" />
+        <el-table-column prop="name" label="姓名" min-width="180">
+          <template #default="{ row }">
+            <div class="user-cell">
+              <span class="avatar" :class="avatarTone(row.name)" aria-hidden="true">
+                {{ row.name.slice(0, 1) }}
+              </span>
+              <span class="user-cell__name">{{ row.name }}</span>
+            </div>
+          </template>
+        </el-table-column>
         <el-table-column label="角色" width="120" align="center">
           <template #default="{ row }">
             <span class="pill" :class="isAdmin ? 'pill--warn' : 'pill--success'">
@@ -305,5 +332,57 @@ onMounted(loadData)
   font-size: 12.5px;
   line-height: 1.7;
   color: var(--ink-3);
+}
+
+.user-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  color: #fff;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 6px 12px -6px rgba(60, 60, 140, 0.5);
+}
+
+.avatar--violet {
+  background: var(--grad-violet);
+}
+
+.avatar--cyan {
+  background: var(--grad-cyan);
+}
+
+.avatar--mint {
+  background: var(--grad-mint);
+}
+
+.avatar--pink {
+  background: var(--grad-pink);
+}
+
+.avatar--amber {
+  background: var(--grad-amber);
+}
+
+.user-cell__name {
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+/* 操作链接：紫蓝渐变文字 */
+:deep(.el-button.is-link) {
+  font-weight: 600;
 }
 </style>
