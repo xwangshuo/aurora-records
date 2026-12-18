@@ -40,6 +40,11 @@ public interface IMarkRepository
     /// <summary>按专业培养计划为新学生建立全部计划课程的 Mark 记录，返回新增条数。</summary>
     Task<int> AddPlanForStudentAsync(string majorId, string sno);
 
+    /// <summary>
+    /// 转专业时移除该生在原专业培养计划内的无成绩记录，保留已有成绩记录，返回移除条数。
+    /// </summary>
+    Task<int> RemovePlanForStudentAsync(string oldMajorId, string sno);
+
     Task<int> DeleteNoScoreAsync(string majorId, string courseId);
 
     Task<IReadOnlyList<StudentMarkRow>> GetStudentsByMajorCourseAsync(string majorId, string courseId);

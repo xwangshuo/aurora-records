@@ -93,7 +93,7 @@ public sealed class StudentService(
                 {
                     UserID = IdHelper.NextUserId(),
                     LoginName = sno,
-                    Password = password,
+                    Password = PasswordHasher.Hash(password),
                     Name = name,
                     IsAvailable = true,
                 };
@@ -120,27 +120,40 @@ public sealed class StudentService(
             throw new BusinessException("所选专业不存在。");
         }
 
+        var oldMajorId = student.MajorID;
+        var majorChanged = !string.Equals(oldMajorId, request.MajorID, StringComparison.Ordinal);
         var name = request.Name.Trim();
-        var majorChanged = !string.Equals(student.MajorID, request.MajorID, StringComparison.Ordinal);
 
-        student.Name = name;
-        student.Gender = NormalizeGender(request.Gender);
-        student.Birthday = request.Birthday;
-        student.MajorID = request.MajorID;
-        await students.UpdateAsync(student);
-
-        // 转专业后，把新专业的培养计划课程补进该生的应修记录。
-        if (majorChanged)
+        await unitOfWork.BeginTransactionAsync();
+        try
         {
-            await marks.AddPlanForStudentAsync(request.MajorID, sno);
+            student.Name = name;
+            student.Gender = NormalizeGender(request.Gender);
+            student.Birthday = request.Birthday;
+            student.MajorID = request.MajorID;
+            await students.UpdateAsync(student);
+
+            // 转专业：先移除原专业培养计划内的无成绩记录（已出成绩的保留），再补齐新专业计划课程。
+            if (majorChanged)
+            {
+                await marks.RemovePlanForStudentAsync(oldMajorId, sno);
+                await marks.AddPlanForStudentAsync(request.MajorID, sno);
+            }
+
+            // 学生已建账号时，同步用户表中的姓名，避免成绩单/导航栏显示旧姓名。
+            var account = await users.GetByLoginNameAsync(sno);
+            if (account is not null && account.Name != name)
+            {
+                account.Name = name;
+                await users.UpdateAsync(account);
+            }
+
+            await unitOfWork.CommitAsync();
         }
-
-        // 学生已建账号时，同步用户表中的姓名，避免成绩单/导航栏显示旧姓名。
-        var account = await users.GetByLoginNameAsync(sno);
-        if (account is not null && account.Name != name)
+        catch
         {
-            account.Name = name;
-            await users.UpdateAsync(account);
+            await unitOfWork.RollbackAsync();
+            throw;
         }
     }
 
@@ -192,7 +205,7 @@ public sealed class StudentService(
             throw new BusinessException("新密码长度不能少于 6 位。");
         }
 
-        account.Password = password;
+        account.Password = PasswordHasher.Hash(password);
         await users.UpdateAsync(account);
     }
 

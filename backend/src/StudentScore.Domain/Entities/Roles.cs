@@ -9,7 +9,7 @@ public class Roles
     [SugarColumn(ColumnName = "RoleID", IsPrimaryKey = true)]
     public long RoleID { get; set; }
 
-    [SugarColumn(ColumnName = "RoleName", Length = 50)]
+    [SugarColumn(ColumnName = "RoleName", Length = 20)]
     public string RoleName { get; set; } = string.Empty;
 
     [SugarColumn(IsIgnore = true)]

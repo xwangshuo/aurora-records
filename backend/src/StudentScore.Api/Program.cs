@@ -104,8 +104,9 @@ builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<IScoreNotificationPublisher, SignalRScoreNotifier>();
 builder.Services.AddCors(options =>
+    // 仅放行前端开发地址；生产部署时需按实际域名在此补充（或改为从配置读取）。
     options.AddDefaultPolicy(policy => policy
-        .SetIsOriginAllowed(_ => true)
+        .WithOrigins("http://localhost:4000", "http://127.0.0.1:4000")
         .AllowAnyHeader()
         .AllowAnyMethod()));
 

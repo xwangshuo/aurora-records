@@ -164,6 +164,23 @@ public sealed class MarkRepository(ISqlSugarClient db) : IMarkRepository
             new SugarParameter("@sno", sno));
     }
 
+    public async Task<int> RemovePlanForStudentAsync(string oldMajorId, string sno)
+    {
+        const string sql = """
+            DELETE k
+            FROM Mark k
+            WHERE k.Sno = @sno
+              AND k.Mark IS NULL
+              AND EXISTS (
+                  SELECT 1 FROM MajorCourse p
+                  WHERE p.MajorID = @oldMajorId AND p.CourseID = k.CourseID
+              );
+            """;
+        return await db.Ado.ExecuteCommandAsync(sql,
+            new SugarParameter("@oldMajorId", oldMajorId),
+            new SugarParameter("@sno", sno));
+    }
+
     public async Task<int> DeleteNoScoreAsync(string majorId, string courseId)
     {
         const string sql = """

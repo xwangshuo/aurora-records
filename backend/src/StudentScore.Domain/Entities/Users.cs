@@ -9,13 +9,13 @@ public class Users
     [SugarColumn(ColumnName = "UserID", IsPrimaryKey = true)]
     public long UserID { get; set; }
 
-    [SugarColumn(ColumnName = "LoginName", Length = 50)]
+    [SugarColumn(ColumnName = "LoginName", Length = 20)]
     public string LoginName { get; set; } = string.Empty;
 
-    [SugarColumn(ColumnName = "Password", Length = 100)]
+    [SugarColumn(ColumnName = "Password", Length = 200)]
     public string Password { get; set; } = string.Empty;
 
-    [SugarColumn(ColumnName = "Name", Length = 50)]
+    [SugarColumn(ColumnName = "Name", Length = 20)]
     public string Name { get; set; } = string.Empty;
 
     [SugarColumn(ColumnName = "IsAvailable")]
