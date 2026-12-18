@@ -75,6 +75,24 @@ TEACHERS = [
     ('1003', '王振华'),
 ]
 
+# 任课关系（教师工号 -> 课程号列表）：教师端只能管理本人任课课程的成绩、花名册与统计
+COURSE_TEACHERS = [
+    ('1001', ['10000001', '10000002']),                          # 张建国：C语言程序设计、数据结构
+    ('1002', ['10000003', '10000007']),                          # 李慧敏：数据库原理、高等数学
+    ('1003', ['10000004', '10000005', '10000006']),              # 王振华：计算机网络、操作系统、软件工程
+]
+
+# 课程先修关系（后续课程号 -> 先修课程号列表）：先修课须已锁定成绩且 >= 60 才可选课
+COURSE_PREREQUISITES = [
+    ('10000002', ['10000001']),                                  # 数据结构 <- C语言程序设计
+    ('10000003', ['10000002']),                                  # 数据库原理 <- 数据结构
+    ('10000005', ['10000002']),                                  # 操作系统 <- 数据结构
+    ('10000006', ['10000003']),                                  # 软件工程 <- 数据库原理
+]
+
+# 种子数据的成绩均为已发布（锁定）成绩；新建课程在后端默认 Draft，经提交审核并锁定后学生端可见
+SEED_GRADE_STATUS = 'Locked'
+
 # 雪花 ID 预置值（Roles / Users）。取 19 位雪花风格编号，保证唯一且稳定。
 ROLE_ADMIN_ID = 1
 ROLE_TEACHER_ID = 2
@@ -182,6 +200,10 @@ def main():
     add('GO')
     add('')
     add('/*---------------- 清空数据（按外键依赖逆序） ----------------*/')
+    add('DELETE FROM dbo.CourseTeacher')
+    add('GO')
+    add('DELETE FROM dbo.CoursePrerequisite')
+    add('GO')
     add('DELETE FROM dbo.MajorCourse')
     add('GO')
     add('DELETE FROM dbo.[Mark]')
@@ -221,8 +243,8 @@ def main():
 
     # Course
     add('/*---------------- 课程 ----------------*/')
-    add('INSERT INTO dbo.Course (CourseID, CourseName, Hours, Credit) VALUES')
-    add(',\n'.join('   (%s, %s, %d, %.2f)' % (sql_str(cid), sql_str(cn), h, cr)
+    add('INSERT INTO dbo.Course (CourseID, CourseName, Hours, Credit, GradeStatus) VALUES')
+    add(',\n'.join('   (%s, %s, %d, %.2f, %s)' % (sql_str(cid), sql_str(cn), h, cr, sql_str(SEED_GRADE_STATUS))
                    for cid, cn, h, cr in COURSES))
     add('GO')
     add('')
@@ -278,6 +300,29 @@ def main():
     add('GO')
     add('')
 
+    # CourseTeacher（任课关系）
+    add('/*---------------- 任课关系：教师 -> 课程 ----------------*/')
+    teacher_uid_by_login = {no: uid for (no, _tn), uid in zip(TEACHERS, teacher_user_ids)}
+    ct_rows = []
+    for t_login, cids in COURSE_TEACHERS:
+        for cid in cids:
+            ct_rows.append((cid, teacher_uid_by_login[t_login]))
+    add('INSERT INTO dbo.CourseTeacher (CourseID, TeacherUserID) VALUES')
+    add(',\n'.join('   (%s, %d)' % (sql_str(cid), uid) for cid, uid in ct_rows))
+    add('GO')
+    add('')
+
+    # CoursePrerequisite（先修关系）
+    add('/*---------------- 课程先修关系：后续课程 -> 先修课程 ----------------*/')
+    cp_rows = []
+    for cid, pre_ids in COURSE_PREREQUISITES:
+        for pre in pre_ids:
+            cp_rows.append((cid, pre))
+    add('INSERT INTO dbo.CoursePrerequisite (CourseID, PrerequisiteCourseID) VALUES')
+    add(',\n'.join('   (%s, %s)' % (sql_str(cid), sql_str(pre)) for cid, pre in cp_rows))
+    add('GO')
+    add('')
+
     # Mark
     add('/*---------------- 选课 / 成绩 ----------------*/')
     add('INSERT INTO dbo.[Mark] (Sno, CourseID, [Mark]) VALUES')
@@ -308,8 +353,10 @@ def main():
     print('课程数: %d' % len(COURSES))
     print('学生数: %d' % len(students))
     print('教师数: %d' % len(TEACHERS))
+    print('任课关系: %d（%d 门课程）' % (len(ct_rows), len({c for _t, cs in COURSE_TEACHERS for c in cs})))
+    print('先修关系: %d' % len(cp_rows))
     print('用户数: %d' % len(user_rows))
-    print('选课记录: %d（已出分 %d）' % (len(marks), graded))
+    print('选课记录: %d（已出分 %d，状态 %s）' % (len(marks), graded, SEED_GRADE_STATUS))
     print('输出: %s' % OUT_FILE)
 
 

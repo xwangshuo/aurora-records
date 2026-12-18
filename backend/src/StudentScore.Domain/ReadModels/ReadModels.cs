@@ -35,8 +35,36 @@ public sealed class StudentCourseRow
 
     public bool HasMark { get; set; }
 
+    /// <summary>课程成绩状态（Draft / Submitted / Locked）；仅 Locked 时成绩对学生可见。</summary>
+    public string GradeStatus { get; set; } = "Locked";
+
+    /// <summary>是否已发布（锁定）成绩；未发布的成绩对学生按「未出分」处理。</summary>
+    public bool IsPublished => string.Equals(GradeStatus, "Locked", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>学生视角可见成绩（未锁定为 null）。</summary>
+    public int? VisibleMark => IsPublished ? Mark : null;
+
+    public bool HasVisibleMark => VisibleMark.HasValue;
+
     /// <summary>该课程是否属于学生所在专业的培养计划。</summary>
     public bool InPlan { get; set; }
+
+    /// <summary>复制一行并把成绩按发布状态脱敏（学生端使用）。</summary>
+    public StudentCourseRow MaskGrade()
+    {
+        if (IsPublished) return this;
+        return new StudentCourseRow
+        {
+            CourseID = CourseID,
+            CourseName = CourseName,
+            Hours = Hours,
+            Credit = Credit,
+            Mark = null,
+            HasMark = false,
+            GradeStatus = GradeStatus,
+            InPlan = InPlan,
+        };
+    }
 }
 
 /// <summary>可选课程行（InPlan 表示该课程是否为所在专业的培养计划课程）。</summary>

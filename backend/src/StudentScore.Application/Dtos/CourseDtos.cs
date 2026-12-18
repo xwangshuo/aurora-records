@@ -22,6 +22,9 @@ public sealed class CreateCourseRequest
     /// <summary>课程容量上限；null 表示不限容量。</summary>
     [Range(1, 1000, ErrorMessage = "课程容量必须在 1~1000 之间，留空表示不限。")]
     public int? Capacity { get; set; }
+
+    /// <summary>任课教师用户编号列表；不传（null）表示不改动任课关系，空数组表示清空。</summary>
+    public List<long>? TeacherIds { get; set; }
 }
 
 public sealed class UpdateCourseRequest
@@ -41,6 +44,9 @@ public sealed class UpdateCourseRequest
     /// <summary>课程容量上限；null 表示不限容量。</summary>
     [Range(1, 1000, ErrorMessage = "课程容量必须在 1~1000 之间，留空表示不限。")]
     public int? Capacity { get; set; }
+
+    /// <summary>任课教师用户编号列表；不传（null）表示不改动任课关系，空数组表示清空。</summary>
+    public List<long>? TeacherIds { get; set; }
 }
 
 public sealed class CourseDto
@@ -55,4 +61,20 @@ public sealed class CourseDto
 
     /// <summary>课程容量上限；null 表示不限容量。</summary>
     public int? Capacity { get; set; }
+
+    /// <summary>成绩流程状态：Draft 草稿 / Submitted 待审核 / Locked 已锁定。</summary>
+    public string GradeStatus { get; set; } = "Draft";
+
+    /// <summary>任课教师列表。</summary>
+    public List<CourseTeacherDto> Teachers { get; set; } = [];
+}
+
+/// <summary>课程任课教师简要信息。</summary>
+public sealed class CourseTeacherDto
+{
+    public long UserID { get; set; }
+
+    public string LoginName { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
 }

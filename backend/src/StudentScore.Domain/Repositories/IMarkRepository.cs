@@ -62,4 +62,10 @@ public interface IMarkRepository
     /// 使用 LEFT JOIN，保证没有成绩的学生也会返回（AverageScore 为 0）。
     /// </summary>
     Task<IReadOnlyList<StudentAcademicRow>> GetStudentAcademicsAsync();
+
+    /// <summary>
+    /// 按学生聚合其在指定课程集合内的学业数据（教师视角「我的教学班」看板用）。
+    /// 课程集合为空时返回空列表。
+    /// </summary>
+    Task<IReadOnlyList<StudentAcademicRow>> GetStudentAcademicsByCoursesAsync(IReadOnlyList<string> courseIds);
 }

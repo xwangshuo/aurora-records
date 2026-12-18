@@ -6,10 +6,10 @@ using StudentScore.Domain.Common;
 
 namespace StudentScore.Api.Controllers;
 
-/// <summary>首页看板：统计卡片、图表与课程成绩分析（所有登录角色均可查看）。</summary>
+/// <summary>首页看板：统计卡片、图表与课程成绩分析（仅教师与管理员；教师仅本人任课课程范围，学生使用本人档案与成绩单接口）。</summary>
 [ApiController]
 [Route("api/dashboard")]
-[Authorize]
+[Authorize(Roles = RoleNames.Teacher + "," + RoleNames.Admin)]
 public sealed class DashboardController(DashboardService dashboard) : ControllerBase
 {
     [HttpGet("overview")]
@@ -27,6 +27,5 @@ public sealed class DashboardController(DashboardService dashboard) : Controller
     /// 含学生姓名/学号与预警明细，仅教师与管理员可见。
     /// </summary>
     [HttpGet("insights")]
-    [Authorize(Roles = RoleNames.Teacher + "," + RoleNames.Admin)]
     public async Task<ApiResult> Insights() => ApiResult.Ok(await dashboard.GetInsightsAsync());
 }

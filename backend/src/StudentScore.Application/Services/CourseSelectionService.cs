@@ -14,6 +14,7 @@ public sealed class CourseSelectionService(
     ICourseRepository courses,
     IMarkRepository marks,
     ICourseScheduleRepository schedules,
+    ICoursePrerequisiteRepository prerequisites,
     SettingsService settings)
 {
     private static readonly string[] WeekdayNames = ["一", "二", "三", "四", "五", "六", "日"];
@@ -23,14 +24,16 @@ public sealed class CourseSelectionService(
         var sno = RequireSno();
         var rows = await marks.GetByStudentAsync(sno);
 
+        // 学生端仅展示已锁定（审核发布）的成绩；草稿/待审核成绩按未出分显示。
         return rows.Select(row => new MySelectionDto
         {
             CourseID = row.CourseID,
             CourseName = row.CourseName,
             Hours = row.Hours,
             Credit = row.Credit,
-            Mark = row.Mark,
-            HasMark = row.HasMark,
+            Mark = row.VisibleMark,
+            HasMark = row.HasVisibleMark,
+            GradeStatus = row.GradeStatus,
             InPlan = row.InPlan,
         }).ToList();
     }
@@ -61,6 +64,12 @@ public sealed class CourseSelectionService(
             .GroupBy(s => s.CourseID, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.ToList());
 
+        // 先修校验：先修课程须已锁定（审核发布）且成绩及格。
+        var prereqMap = (await prerequisites.GetAllAsync())
+            .GroupBy(p => p.CourseID, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Select(p => p.PrerequisiteCourseID).ToList(), StringComparer.OrdinalIgnoreCase);
+        var passedIds = PassedCourseIds(my);
+
         return rows.Select(row =>
         {
             allCourses.TryGetValue(row.CourseID, out var course);
@@ -73,6 +82,7 @@ public sealed class CourseSelectionService(
                 : (int?)null;
             var full = capacity.HasValue && enrolled >= capacity.Value;
             var conflict = FindConflict(row.CourseID, my, schedulesByCourse);
+            var missing = MissingPrerequisites(row.CourseID, prereqMap, passedIds);
 
             return new AvailableCourseDto
             {
@@ -86,6 +96,10 @@ public sealed class CourseSelectionService(
                 Remaining = remaining,
                 Full = full,
                 Conflict = conflict,
+                PrerequisiteBlocked = missing.Count > 0,
+                PrerequisiteMessage = missing.Count > 0
+                    ? BuildPrerequisiteMessage(missing, allCourses.Values)
+                    : null,
             };
         }).ToList();
     }
@@ -136,7 +150,44 @@ public sealed class CourseSelectionService(
             throw new BusinessException($"选课后总学分将达到 {totalCredits} 学分，超过上限 {rules.MaxCredits} 学分。");
         }
 
+        // 先修课程校验：须已锁定（审核发布）且成绩 >= 60 的先修课记录。
+        var prereqIds = await prerequisites.GetPrerequisiteIdsAsync(course.CourseID);
+        if (prereqIds.Count > 0)
+        {
+            var passedIds = PassedCourseIds(my);
+            var missing = prereqIds
+                .Where(id => !passedIds.Contains(id))
+                .ToList();
+            if (missing.Count > 0)
+            {
+                var allCourses = await courses.GetAllAsync();
+                throw new BusinessException(
+                    $"先修课程未通过：选修「{course.CourseName}」须先修读并通过{BuildPrerequisiteMessage(missing, allCourses)}。");
+            }
+        }
+
         await marks.AddAsync(sno, request.CourseID);
+    }
+
+    /// <summary>已通过（已锁定且 >= 60 分）的课程编号集合；未提交/未锁定成绩不算通过。</summary>
+    private static HashSet<string> PassedCourseIds(IEnumerable<StudentCourseRow> my) =>
+        my.Where(row => row.IsPublished && row.Mark.HasValue && GradeRules.IsPassed(row.Mark.Value))
+            .Select(row => row.CourseID)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    private static List<string> MissingPrerequisites(
+        string courseId,
+        IReadOnlyDictionary<string, List<string>> prereqMap,
+        HashSet<string> passedIds) =>
+        prereqMap.TryGetValue(courseId, out var preIds)
+            ? preIds.Where(id => !passedIds.Contains(id)).ToList()
+            : [];
+
+    private static string BuildPrerequisiteMessage(IReadOnlyList<string> missingIds, IEnumerable<Course> allCourses)
+    {
+        var names = allCourses.ToDictionary(c => c.CourseID, c => c.CourseName, StringComparer.OrdinalIgnoreCase);
+        return string.Join("、", missingIds.Select(id =>
+            $"《{(names.TryGetValue(id, out var name) ? name : id)}》"));
     }
 
     public async Task DropAsync(string courseId)

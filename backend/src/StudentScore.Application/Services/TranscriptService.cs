@@ -20,7 +20,8 @@ public sealed class TranscriptService(
         var detail = await students.GetDetailAsync(sno)
             ?? throw new BusinessException("学生不存在。");
 
-        var rows = await marks.GetByStudentAsync(sno);
+        // 学生端只统计已锁定（教务审核发布）的成绩；草稿/待审核成绩按未出分处理。
+        var rows = (await marks.GetByStudentAsync(sno)).Select(row => row.MaskGrade()).ToList();
         var gpa = GpaCalculator.Calculate(rows.Select(row => new CourseScore(row.Mark, row.Credit ?? 0m)));
 
         var items = rows.Select(row => new TranscriptItemDto

@@ -181,7 +181,8 @@ function Invoke-DatabaseScripts {
         '01_create_database.sql',
         '02_init_data.sql',
         '03_course_schedule.sql',
-        '04_academic_upgrade.sql'
+        '04_academic_upgrade.sql',
+        '05_role_permission.sql'
     )
 
     foreach ($scriptName in $scripts) {

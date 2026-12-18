@@ -8,6 +8,10 @@ USE [StudentDB]
 GO
 
 /*---------------- 清空数据（按外键依赖逆序） ----------------*/
+DELETE FROM dbo.CourseTeacher
+GO
+DELETE FROM dbo.CoursePrerequisite
+GO
 DELETE FROM dbo.MajorCourse
 GO
 DELETE FROM dbo.[Mark]
@@ -41,14 +45,14 @@ INSERT INTO dbo.Major (MajorID, MajorName) VALUES
 GO
 
 /*---------------- 课程 ----------------*/
-INSERT INTO dbo.Course (CourseID, CourseName, Hours, Credit) VALUES
-   (N'10000001', N'C语言程序设计', 64, 4.00),
-   (N'10000002', N'数据结构', 72, 4.50),
-   (N'10000003', N'数据库原理', 64, 4.00),
-   (N'10000004', N'计算机网络', 56, 3.50),
-   (N'10000005', N'操作系统', 64, 4.00),
-   (N'10000006', N'软件工程', 48, 3.00),
-   (N'10000007', N'高等数学', 80, 5.00)
+INSERT INTO dbo.Course (CourseID, CourseName, Hours, Credit, GradeStatus) VALUES
+   (N'10000001', N'C语言程序设计', 64, 4.00, N'Locked'),
+   (N'10000002', N'数据结构', 72, 4.50, N'Locked'),
+   (N'10000003', N'数据库原理', 64, 4.00, N'Locked'),
+   (N'10000004', N'计算机网络', 56, 3.50, N'Locked'),
+   (N'10000005', N'操作系统', 64, 4.00, N'Locked'),
+   (N'10000006', N'软件工程', 48, 3.00, N'Locked'),
+   (N'10000007', N'高等数学', 80, 5.00, N'Locked')
 GO
 
 /*---------------- 用户（管理员 / 教师 / 学生） ----------------*/
@@ -429,6 +433,25 @@ INSERT INTO dbo.Student (Sno, [Name], Gender, Birthday, MajorID) VALUES
    (N'2026118', N'谢娴芸', N'女', '2005-01-24', N'1004'),
    (N'2026119', N'白江平', N'男', '2007-01-24', N'1004'),
    (N'2026120', N'阎园昭', N'女', '2006-10-26', N'1004')
+GO
+
+/*---------------- 任课关系：教师 -> 课程 ----------------*/
+INSERT INTO dbo.CourseTeacher (CourseID, TeacherUserID) VALUES
+   (N'10000001', 2),
+   (N'10000002', 2),
+   (N'10000003', 3),
+   (N'10000007', 3),
+   (N'10000004', 4),
+   (N'10000005', 4),
+   (N'10000006', 4)
+GO
+
+/*---------------- 课程先修关系：后续课程 -> 先修课程 ----------------*/
+INSERT INTO dbo.CoursePrerequisite (CourseID, PrerequisiteCourseID) VALUES
+   (N'10000002', N'10000001'),
+   (N'10000003', N'10000002'),
+   (N'10000005', N'10000002'),
+   (N'10000006', N'10000003')
 GO
 
 /*---------------- 选课 / 成绩 ----------------*/

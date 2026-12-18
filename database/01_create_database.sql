@@ -33,7 +33,9 @@ CREATE TABLE dbo.Course (
    CourseName           nvarchar(50)         NOT NULL,
    Hours                int                  NOT NULL,
    Credit               decimal(8,2)         NOT NULL,
-   CONSTRAINT PK_COURSE PRIMARY KEY (CourseID)
+   GradeStatus          nvarchar(20)         NOT NULL CONSTRAINT DF_Course_GradeStatus DEFAULT N'Draft',
+   CONSTRAINT PK_COURSE PRIMARY KEY (CourseID),
+   CONSTRAINT CK_Course_GradeStatus CHECK (GradeStatus IN (N'Draft', N'Submitted', N'Locked'))
 )
 GO
 
@@ -46,6 +48,8 @@ GO
 EXEC sp_addextendedproperty 'MS_Description', N'学时', 'SCHEMA', N'dbo', 'TABLE', N'Course', 'COLUMN', N'Hours'
 GO
 EXEC sp_addextendedproperty 'MS_Description', N'学分', 'SCHEMA', N'dbo', 'TABLE', N'Course', 'COLUMN', N'Credit'
+GO
+EXEC sp_addextendedproperty 'MS_Description', N'成绩状态：Draft 草稿 / Submitted 待审核 / Locked 已锁定', 'SCHEMA', N'dbo', 'TABLE', N'Course', 'COLUMN', N'GradeStatus'
 GO
 
 CREATE NONCLUSTERED INDEX IX_Course_CourseName ON dbo.Course (CourseName ASC)
@@ -265,6 +269,55 @@ ALTER TABLE dbo.MajorCourse
    ADD CONSTRAINT FK_MAJORCOURSE_REF_COURSE FOREIGN KEY (CourseID)
       REFERENCES dbo.Course (CourseID)
          ON DELETE CASCADE
+GO
+
+/*==============================================================*/
+/* 表：CourseTeacher（任课关系：哪位教师教哪门课）                 */
+/*==============================================================*/
+CREATE TABLE dbo.CourseTeacher (
+   CourseID             nvarchar(16)         NOT NULL,
+   TeacherUserID        bigint               NOT NULL,
+   CONSTRAINT PK_COURSETeacher PRIMARY KEY (CourseID, TeacherUserID),
+   CONSTRAINT FK_CourseTeacher_Course FOREIGN KEY (CourseID)
+      REFERENCES dbo.Course (CourseID) ON DELETE CASCADE,
+   CONSTRAINT FK_CourseTeacher_User FOREIGN KEY (TeacherUserID)
+      REFERENCES dbo.[Users] (UserID) ON DELETE CASCADE
+)
+GO
+
+CREATE NONCLUSTERED INDEX IX_CourseTeacher_Teacher ON dbo.CourseTeacher (TeacherUserID ASC)
+GO
+
+EXEC sp_addextendedproperty 'MS_Description', N'课程任课教师', 'SCHEMA', N'dbo', 'TABLE', N'CourseTeacher'
+GO
+EXEC sp_addextendedproperty 'MS_Description', N'课程号', 'SCHEMA', N'dbo', 'TABLE', N'CourseTeacher', 'COLUMN', N'CourseID'
+GO
+EXEC sp_addextendedproperty 'MS_Description', N'任课教师用户编号（须为教师角色账号）', 'SCHEMA', N'dbo', 'TABLE', N'CourseTeacher', 'COLUMN', N'TeacherUserID'
+GO
+
+/*==============================================================*/
+/* 表：CoursePrerequisite（课程先修关系）                         */
+/*==============================================================*/
+CREATE TABLE dbo.CoursePrerequisite (
+   CourseID             nvarchar(16)         NOT NULL,
+   PrerequisiteCourseID nvarchar(16)         NOT NULL,
+   CONSTRAINT PK_CoursePrerequisite PRIMARY KEY (CourseID, PrerequisiteCourseID),
+   CONSTRAINT CK_CoursePrerequisite_NotSelf CHECK (CourseID <> PrerequisiteCourseID),
+   CONSTRAINT FK_CoursePrerequisite_Course FOREIGN KEY (CourseID)
+      REFERENCES dbo.Course (CourseID) ON DELETE CASCADE,
+   CONSTRAINT FK_CoursePrerequisite_Pre FOREIGN KEY (PrerequisiteCourseID)
+      REFERENCES dbo.Course (CourseID)
+)
+GO
+
+CREATE NONCLUSTERED INDEX IX_CoursePrerequisite_Pre ON dbo.CoursePrerequisite (PrerequisiteCourseID ASC)
+GO
+
+EXEC sp_addextendedproperty 'MS_Description', N'课程先修关系', 'SCHEMA', N'dbo', 'TABLE', N'CoursePrerequisite'
+GO
+EXEC sp_addextendedproperty 'MS_Description', N'课程号（后续课程）', 'SCHEMA', N'dbo', 'TABLE', N'CoursePrerequisite', 'COLUMN', N'CourseID'
+GO
+EXEC sp_addextendedproperty 'MS_Description', N'先修课程号（须已通过的课程）', 'SCHEMA', N'dbo', 'TABLE', N'CoursePrerequisite', 'COLUMN', N'PrerequisiteCourseID'
 GO
 
 PRINT N'StudentDB 建库建表完成。'

@@ -14,7 +14,7 @@ public sealed class MarkRepository(ISqlSugarClient db) : IMarkRepository
     public async Task<IReadOnlyList<StudentCourseRow>> GetByStudentAsync(string sno)
     {
         const string sql = """
-            SELECT k.CourseID, c.CourseName, c.Hours, c.Credit, k.Mark,
+            SELECT k.CourseID, c.CourseName, c.Hours, c.Credit, k.Mark, c.GradeStatus,
                    CAST(CASE WHEN k.Mark IS NULL THEN 0 ELSE 1 END AS bit) AS HasMark,
                    CAST(CASE WHEN p.CourseID IS NULL THEN 0 ELSE 1 END AS bit) AS InPlan
             FROM Mark k
@@ -290,5 +290,36 @@ public sealed class MarkRepository(ISqlSugarClient db) : IMarkRepository
             ORDER BY s.Sno;
             """;
         return await db.Ado.SqlQueryAsync<StudentAcademicRow>(sql);
+    }
+
+    public async Task<IReadOnlyList<StudentAcademicRow>> GetStudentAcademicsByCoursesAsync(IReadOnlyList<string> courseIds)
+    {
+        if (courseIds.Count == 0) return [];
+
+        var parameters = new List<SugarParameter>();
+        var names = new List<string>(courseIds.Count);
+        for (var i = 0; i < courseIds.Count; i++)
+        {
+            var name = "@c" + i;
+            names.Add(name);
+            parameters.Add(new SugarParameter(name, courseIds[i]));
+        }
+
+        var sql = $"""
+            SELECT s.Sno, s.Name, s.Gender, s.MajorID, ISNULL(m.MajorName, '') AS MajorName,
+                   ISNULL(SUM(CASE WHEN k.Mark IS NULL THEN 0 ELSE 1 END), 0) AS GradedCount,
+                   ISNULL(SUM(CASE WHEN k.Mark < 60 THEN 1 ELSE 0 END), 0) AS FailedCount,
+                   CAST(ISNULL(AVG(CAST(k.Mark AS decimal(10,2))), 0) AS decimal(10,2)) AS AverageScore,
+                   CAST(ISNULL(SUM(CASE WHEN k.Mark >= 60 THEN c.Credit ELSE 0 END), 0) AS decimal(10,2)) AS EarnedCredit,
+                   CAST(ISNULL(SUM(c.Credit), 0) AS decimal(10,2)) AS TotalCredit
+            FROM Mark k
+            INNER JOIN Student s ON s.Sno = k.Sno
+            INNER JOIN Course c ON c.CourseID = k.CourseID
+            LEFT JOIN Major m ON m.MajorID = s.MajorID
+            WHERE k.CourseID IN ({string.Join(", ", names)})
+            GROUP BY s.Sno, s.Name, s.Gender, s.MajorID, m.MajorName
+            ORDER BY s.Sno;
+            """;
+        return await db.Ado.SqlQueryAsync<StudentAcademicRow>(sql, parameters.ToArray());
     }
 }

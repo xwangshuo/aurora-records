@@ -11,6 +11,22 @@ public sealed class MarkCourseDto
     public int TotalCount { get; set; }
 
     public int GradedCount { get; set; }
+
+    /// <summary>成绩流程状态：Draft 草稿 / Submitted 待审核 / Locked 已锁定。</summary>
+    public string GradeStatus { get; set; } = "Draft";
+
+    /// <summary>成绩状态中文标签：草稿 / 待审核 / 已锁定。</summary>
+    public string GradeStatusLabel { get; set; } = "草稿";
+}
+
+/// <summary>成绩流程操作（提交审核 / 审核通过 / 退回）返回结果。</summary>
+public sealed class GradeStatusResultDto
+{
+    public string CourseID { get; set; } = string.Empty;
+
+    public string GradeStatus { get; set; } = string.Empty;
+
+    public string GradeStatusLabel { get; set; } = string.Empty;
 }
 
 public sealed class MarkEntryDto

@@ -22,6 +22,10 @@ public class Course
     [SugarColumn(ColumnName = "Capacity", IsNullable = true)]
     public int? Capacity { get; set; }
 
+    /// <summary>成绩流程状态：Draft 草稿 / Submitted 待审核 / Locked 已锁定。</summary>
+    [SugarColumn(ColumnName = "GradeStatus", Length = 20)]
+    public string GradeStatus { get; set; } = "Draft";
+
     [SugarColumn(IsIgnore = true)]
     public List<Mark> MarkList { get; set; } = [];
 }

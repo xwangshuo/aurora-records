@@ -24,19 +24,25 @@ public sealed class StudentProfileService(
             throw new BusinessException("仅学生账号可以查看本人学业画像。", 403);
         }
 
-        return await BuildAsync(sno);
+        return await BuildAsync(sno, maskUnpublished: true);
     }
 
-    /// <summary>管理员查看指定学号学生的学业画像。</summary>
-    public Task<StudentProfileDto> GetProfileAsync(string sno) => BuildAsync(sno);
+    /// <summary>管理员查看指定学号学生的学业画像（可见全部已录入成绩，含草稿/待审核）。</summary>
+    public Task<StudentProfileDto> GetProfileAsync(string sno) => BuildAsync(sno, maskUnpublished: false);
 
-    private async Task<StudentProfileDto> BuildAsync(string sno)
+    private async Task<StudentProfileDto> BuildAsync(string sno, bool maskUnpublished)
     {
         var detail = await students.GetDetailAsync(sno)
             ?? throw new BusinessException("学生不存在。", 404);
 
         // 顺序查询：SqlSugar 的同一个连接不保证并发安全。
         var rows = await marks.GetByStudentAsync(sno);
+        if (maskUnpublished)
+        {
+            // 学生本人视角：未锁定（草稿/待审核）成绩不计入成绩单与绩点。
+            rows = rows.Select(row => row.MaskGrade()).ToList();
+        }
+
         var academics = await marks.GetStudentAcademicsAsync();
 
         // 平均分、加权绩点、总学分/已获学分与成绩单保持同一口径。

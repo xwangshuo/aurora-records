@@ -8,6 +8,7 @@ using StudentScore.Api.Models;
 using StudentScore.Application.Abstractions;
 using StudentScore.Application.Security;
 using StudentScore.Application.Services;
+using StudentScore.Domain.Repositories;
 using StudentScore.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -43,6 +44,8 @@ builder.Services.AddScoped<SearchService>();
 builder.Services.AddScoped<AnnouncementService>();
 builder.Services.AddScoped<SettingsService>();
 builder.Services.AddScoped<AuditService>();
+// 登录失败节流（进程内单例）：同一登录名连续失败 5 次锁定 10 分钟。
+builder.Services.AddSingleton<LoginAttemptLimiter>();
 
 builder.Services
     .AddControllers()
@@ -98,6 +101,24 @@ builder.Services
                 }
 
                 return Task.CompletedTask;
+            },
+
+            // 停用/删除账号后旧令牌立即失效：每次鉴权时回查用户是否仍存在且有效。
+            OnTokenValidated = async context =>
+            {
+                var uid = context.Principal?.FindFirst("uid")?.Value;
+                if (!long.TryParse(uid, out var userId))
+                {
+                    context.Fail("令牌缺少有效的用户身份。");
+                    return;
+                }
+
+                var userRepository = context.HttpContext.RequestServices.GetRequiredService<IUserRepository>();
+                var user = await userRepository.GetByIdAsync(userId);
+                if (user is null || !user.IsAvailable)
+                {
+                    context.Fail("账号已被停用或不存在。");
+                }
             },
         };
     });
