@@ -520,6 +520,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 }
 
 .brand__mark {
+  position: relative;
   display: grid;
   place-items: center;
   width: 40px;
@@ -527,20 +528,77 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   flex-shrink: 0;
   border-radius: 14px;
   background: radial-gradient(circle at 30% 25%, rgba(125, 211, 252, 0.34), rgba(99, 102, 241, 0.24) 60%, rgba(139, 92, 246, 0.14));
-  box-shadow: 0 10px 22px -10px rgba(99, 102, 241, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.28);
-  animation: brand-glow 5.6s ease-in-out infinite;
+  box-shadow: 0 8px 18px -10px rgba(99, 102, 241, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.26);
+  isolation: isolate;
 }
 
-@keyframes brand-glow {
+/* 外圈光晕：只动 opacity / transform（合成层），像呼吸一样缓慢亮起再暗下去 */
+.brand__mark::before {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  z-index: -1;
+  border-radius: 20px;
+  background: radial-gradient(circle at 50% 50%, rgba(129, 140, 248, 0.6) 0%, rgba(139, 92, 246, 0.3) 45%, transparent 72%);
+  filter: blur(7px);
+  opacity: 0.18;
+  transform: scale(0.9);
+  will-change: opacity, transform;
+  animation: brand-halo 7.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  pointer-events: none;
+}
+
+/* 内层柔光：醒来时轻轻铺一层高光，而不是整块亮度闪烁 */
+.brand__mark::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background: radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.32), rgba(191, 219, 254, 0.12) 45%, transparent 70%);
+  opacity: 0;
+  will-change: opacity;
+  animation: brand-wash 7.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  pointer-events: none;
+}
+
+.brand__mark svg {
+  position: relative;
+  z-index: 1;
+  transform-origin: center;
+  will-change: transform;
+  animation: brand-breathe 7.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+@keyframes brand-halo {
   0%,
   100% {
-    box-shadow: 0 10px 22px -10px rgba(99, 102, 241, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.28);
-    filter: brightness(1);
+    opacity: 0.18;
+    transform: scale(0.9);
   }
   50% {
-    box-shadow: 0 10px 26px -6px rgba(125, 150, 255, 1), 0 0 24px 2px rgba(139, 92, 246, 0.42),
-      inset 0 1px 0 rgba(255, 255, 255, 0.4);
-    filter: brightness(1.08);
+    opacity: 0.78;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes brand-wash {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes brand-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.035);
   }
 }
 
