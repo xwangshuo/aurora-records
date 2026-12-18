@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowDown,
@@ -8,14 +8,12 @@ import {
   Expand,
   Fold,
   Lock,
-  Search,
   SwitchButton,
 } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { menuGroups, type MenuGroup } from '../router'
 import { useUserStore } from '../stores/user'
 import { useNotificationStore, type AppNotification } from '../stores/notifications'
-import GlobalSearch from '../components/GlobalSearch.vue'
 import AccountDialog from '../components/AccountDialog.vue'
 
 const route = useRoute()
@@ -27,7 +25,6 @@ const SIDEBAR_KEY = 'srm-sidebar-collapsed'
 
 const collapsed = ref(localStorage.getItem(SIDEBAR_KEY) === '1')
 const mobileOpen = ref(false)
-const commandOpen = ref(false)
 const accountDialogOpen = ref(false)
 const noticeOpen = ref(false)
 
@@ -90,7 +87,7 @@ const noticeAria = computed(() =>
 
 const noticeEmptyHint = computed(() =>
   userStore.isStudent
-    ? '教师发布成绩后，提醒会第一时间出现在这里'
+    ? '成绩经教务审核发布后，提醒会第一时间出现在这里'
     : '暂无新提醒，有消息时会第一时间出现在这里',
 )
 
@@ -120,19 +117,6 @@ function openNotice(item: AppNotification) {
     void router.push('/score/transcript')
   }
 }
-
-function handleShortcut(event: KeyboardEvent) {
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-    event.preventDefault()
-    commandOpen.value = true
-  }
-  if (event.key === 'Escape' && commandOpen.value) {
-    commandOpen.value = false
-  }
-}
-
-onMounted(() => window.addEventListener('keydown', handleShortcut))
-onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 </script>
 
 <template>
@@ -220,11 +204,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
         <div class="topbar__left">
           <button class="topbar__icon-btn topbar__menu-btn" type="button" aria-label="切换侧栏" @click="toggleSidebar">
             <el-icon><Expand v-if="collapsed" /><Fold v-else /></el-icon>
-          </button>
-          <button class="search-pill" type="button" @click="commandOpen = true">
-            <el-icon><Search /></el-icon>
-            <span>搜索学生、课程、成绩…</span>
-            <kbd>Ctrl K</kbd>
           </button>
           <div class="crumbs">
             <span class="crumbs__group">{{ activeGroup?.title ?? '学籍档案' }}</span>
@@ -363,7 +342,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 
     <div v-if="mobileOpen" class="shell__scrim" @click="mobileOpen = false"></div>
 
-    <GlobalSearch v-model="commandOpen" />
     <AccountDialog v-model="accountDialogOpen" />
   </div>
 </template>
@@ -905,51 +883,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   pointer-events: none;
 }
 
-.search-pill {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 330px;
-  height: 42px;
-  padding: 0 10px 0 16px;
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.6);
-  color: var(--ink-4);
-  font-size: 13px;
-  cursor: pointer;
-  box-shadow: inset 0 1px 2px rgba(60, 70, 140, 0.06), 0 8px 20px -18px rgba(40, 46, 110, 0.4);
-  transition: background-color 0.18s ease, box-shadow 0.18s ease;
-}
-
-.search-pill:hover {
-  background: rgba(255, 255, 255, 0.86);
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12), inset 0 1px 2px rgba(60, 70, 140, 0.06);
-  color: var(--ink-3);
-}
-
-.search-pill .el-icon {
-  font-size: 15px;
-}
-
-.search-pill span {
-  flex: 1;
-  text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.search-pill kbd {
-  padding: 2px 7px;
-  border: 1px solid rgba(120, 128, 200, 0.18);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.72);
-  font-family: var(--font-sans);
-  font-size: 10px;
-  color: var(--ink-4);
-}
-
 .crumbs {
   display: flex;
   align-items: baseline;
@@ -1084,19 +1017,11 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   .crumbs {
     display: none;
   }
-
-  .search-pill {
-    width: 260px;
-  }
 }
 
 @media (max-width: 1000px) {
   .topbar__menu-btn {
     display: grid;
-  }
-
-  .search-pill {
-    width: 210px;
   }
 }
 
@@ -1150,10 +1075,6 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   .topbar {
     padding: 0 16px;
     height: 66px;
-  }
-
-  .search-pill {
-    width: 180px;
   }
 
   .user-chip__name {

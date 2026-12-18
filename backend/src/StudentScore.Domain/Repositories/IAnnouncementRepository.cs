@@ -16,12 +16,6 @@ public interface IAnnouncementRepository
     /// <summary>最新已发布且角色可见的公告。</summary>
     Task<IReadOnlyList<Announcement>> GetLatestVisibleAsync(string visibleRole, int limit);
 
-    /// <summary>全局搜索用：已发布且角色可见的公告（标题 / 分类匹配）。</summary>
-    Task<IReadOnlyList<Announcement>> SearchVisibleAsync(string keyword, string visibleRole, int max);
-
-    /// <summary>全局搜索用（管理员）：全部公告（标题 / 分类匹配）。</summary>
-    Task<IReadOnlyList<Announcement>> SearchAllAsync(string keyword, int max);
-
     Task<Announcement?> GetByIdAsync(long id);
 
     /// <summary>新增并返回自增主键。</summary>

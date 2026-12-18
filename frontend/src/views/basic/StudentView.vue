@@ -1,7 +1,6 @@
 <script setup lang="ts">
 // 学生管理：学籍档案检索、分页、新建、编辑、删除、账号状态、密码重置与学业画像
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { Medal, Plus, Refresh, School, Search, Tickets, UserFilled } from '@element-plus/icons-vue'
 import { dashboardApi, majorApi, studentApi } from '@/api'
@@ -74,18 +73,6 @@ const detailError = ref(false)
 const profileError = ref(false)
 /** 快速切换学生时丢弃过期响应 */
 const detailRequestId = ref(0)
-
-/** 全局搜索深链：路由 query.sno 定位学生档案 */
-const route = useRoute()
-const router = useRouter()
-/** 最近一次由 query.sno 打开详情的学号，避免重复触发 */
-const lastOpenedSno = ref('')
-
-/** 安全读取路由 query：兼容 string | string[] | 空值 */
-function extractQuery(source: unknown): string {
-  if (Array.isArray(source)) return typeof source[0] === 'string' ? source[0] : ''
-  return typeof source === 'string' ? source : ''
-}
 
 interface BaseRecord {
   sno: string
@@ -563,40 +550,10 @@ function reloadProfile(): void {
   if (detail.value) openDetail(detail.value)
 }
 
-/** 深链：按学号拉取完整学籍并打开详情；不存在时友好提示，不白屏 */
-async function openStudentByLink(sno: string): Promise<void> {
-  if (!sno || sno === lastOpenedSno.value) return
-  try {
-    const detailResult = await studentApi.detail(sno)
-    lastOpenedSno.value = sno
-    await openDetail(detailResult)
-  } catch {
-    // http 拦截器已提示后端 message；此处补充面向深链的兜底说明
-    ElMessage.warning('未找到该学生档案')
-  }
-}
-
-function applyStudentLink(): void {
-  openStudentByLink(extractQuery(route.query.sno))
-}
-
-watch(() => route.query.sno, (value) => openStudentByLink(extractQuery(value)))
-
-watch(detailVisible, (visible) => {
-  if (!visible) {
-    lastOpenedSno.value = ''
-    // 详情关闭后清理已消费的 sno 查询参数，避免刷新或重复进入时再次弹窗
-    if (route.query.sno) {
-      router.replace({ query: { ...route.query, sno: undefined } })
-    }
-  }
-})
-
 onMounted(() => {
   loadData()
   loadMajors()
   loadStats()
-  applyStudentLink()
 })
 </script>
 

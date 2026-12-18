@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 查看成绩单（学生）：学生身份区、统计指标、成绩明细（分数刻尺）、Word/Excel 导出与打印。
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Document, Download, Printer } from '@element-plus/icons-vue'
 import { markApi, studentApi } from '@/api'
@@ -14,22 +14,12 @@ import type {
   TranscriptItem,
 } from '@/types'
 
-const route = useRoute()
 const router = useRouter()
-
-/** 全局搜索深链：需要定位并高亮的课程编号 */
-const hitCourseId = ref('')
-
-/** 安全读取路由 query：兼容 string | string[] | 空值 */
-function extractQuery(source: unknown): string {
-  if (Array.isArray(source)) return typeof source[0] === 'string' ? source[0] : ''
-  return typeof source === 'string' ? source : ''
-}
 
 const loading = ref(false)
 const loadError = ref(false)
 const data = ref<Transcript | null>(null)
-/** 学籍概览（专业排名/学分进度/挂科数/分数段），独立加载，失败不影响成绩单本身 */
+/** 学籍概览（仅本人：学业状态/学分进度/挂科数/分数段），独立加载，失败不影响成绩单本身 */
 const profileLoading = ref(false)
 const profileError = ref(false)
 const profile = ref<StudentProfile | null>(null)
@@ -53,20 +43,14 @@ const standingClass = computed(() => {
   if (standing.value === 'HighRisk') return 'pill--standing-danger'
   return 'pill--neutral'
 })
-const majorRankText = computed(() => {
-  const rank = academic.value?.majorRank
-  if (rank === null || rank === undefined || rank <= 0) return '—'
-  return String(rank)
-})
-const hasMajorRank = computed(() => {
-  const rank = academic.value?.majorRank
-  return rank !== null && rank !== undefined && rank > 0
-})
-const majorSizeText = computed(() => {
-  const size = academic.value?.majorSize
-  if (size === null || size === undefined || size <= 0) return '—'
-  return String(size)
-})
+/** 本人平均分（已出分课程算术平均；无已出分课程显示 —） */
+function formatScore(value: number | null | undefined, graded: number): string {
+  if (graded <= 0 || value === null || value === undefined || !Number.isFinite(value)) return '—'
+  return String(Math.round(value * 10) / 10)
+}
+const ownAverageText = computed(() =>
+  formatScore(academic.value?.averageScore, academic.value?.gradedCount ?? 0),
+)
 const academicCreditText = computed(() => formatCredit(academic.value?.earnedCredit ?? 0))
 const academicTotalCreditText = computed(() => formatCredit(academic.value?.totalCredit ?? 0))
 const creditPercent = computed(() => {
@@ -103,22 +87,6 @@ function bandClass(name: string): string {
 }
 const transcriptItems = computed(() => data.value?.items ?? [])
 
-/** 深链命中课程行：添加高亮 class，便于定位 */
-function transcriptRowClassName({ row }: { row: TranscriptItem }): string {
-  return row.courseId === hitCourseId.value ? 'transcript-row--hit' : ''
-}
-
-/** 定位深链课程：高亮并平滑滚动到该行；课程不在成绩单中则忽略 */
-async function applyCourseHit(): Promise<void> {
-  const target = extractQuery(route.query.courseId)
-  if (!target || !data.value) return
-  const index = transcriptItems.value.findIndex((item) => item.courseId === target)
-  if (index < 0) return
-  hitCourseId.value = target
-  await nextTick()
-  const rows = document.querySelectorAll('.transcript-table .el-table__row')
-  rows[index]?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-}
 const gradedItems = computed(() =>
   transcriptItems.value.filter((item) => item.mark !== null && item.mark !== undefined)
 )
@@ -244,7 +212,6 @@ async function loadTranscript(): Promise<void> {
   loadError.value = false
   try {
     data.value = await markApi.myTranscript()
-    await applyCourseHit()
   } catch {
     // http 拦截器已用 ElMessage 展示后端 message
     loadError.value = true
@@ -265,10 +232,6 @@ async function loadProfile(): Promise<void> {
     profileLoading.value = false
   }
 }
-
-watch(() => route.query.courseId, () => {
-  void applyCourseHit()
-})
 
 onMounted(() => {
   void Promise.all([loadTranscript(), loadProfile()])
@@ -337,8 +300,8 @@ onMounted(() => {
 
       <section class="academic-band rise-in hover-lift" style="--rise-delay: 130ms">
         <div class="academic-band__head">
-          <span class="eyebrow-line">学籍概览 · 专业排名与学分进度</span>
-          <span class="text-soft academic-band__hint">排名按平均分测算，仅供参考</span>
+          <span class="eyebrow-line">学籍概览 · 学业状态与学分进度</span>
+          <span class="text-soft academic-band__hint">仅展示本人成绩数据，不含排名与同专业对比</span>
         </div>
 
         <div v-if="profileLoading && !profile" class="academic-band__skeleton">
@@ -351,17 +314,16 @@ onMounted(() => {
         </div>
 
         <div v-else-if="academic" class="academic-grid">
-          <div class="academic-rank">
-            <div class="academic-rank__label">专业排名</div>
+          <div class="academic-rank academic-status">
+            <div class="academic-rank__label">学业状态</div>
             <div class="academic-rank__value">
-              <span v-if="hasMajorRank" class="academic-rank__hash">#</span>
-              <span class="academic-rank__rank num">{{ majorRankText }}</span>
-              <span class="academic-rank__total">/ 共 {{ majorSizeText }} 人</span>
+              <span class="academic-rank__rank num">{{ ownAverageText }}</span>
+              <span class="academic-rank__total">分 · 本人平均分</span>
             </div>
             <span class="pill" :class="standingClass">
               <span class="pill__dot" />{{ standingLabel }}
             </span>
-            <span class="academic-rank__note">学业状态由教务按已出分成绩评定</span>
+            <span class="academic-rank__note">由本人已出分成绩与挂科门数评定</span>
           </div>
 
           <div class="academic-facts">
@@ -510,7 +472,6 @@ onMounted(() => {
           <el-table
             :data="transcriptItems"
             row-key="courseId"
-            :row-class-name="transcriptRowClassName"
             class="transcript-table"
             style="width: 100%"
           >
@@ -785,12 +746,6 @@ onMounted(() => {
   animation-delay: 270ms;
 }
 
-/* 深链命中课程行：紫色背景强调，定位后保持到切换课程 */
-.transcript-table :deep(.el-table__row.transcript-row--hit td.el-table__cell) {
-  background: rgba(124, 92, 246, 0.1);
-  transition: background 0.3s ease;
-}
-
 .course-cell__avatar {
   transition: transform 200ms var(--ease-out), box-shadow 200ms var(--ease-out);
 }
@@ -906,15 +861,6 @@ onMounted(() => {
   font-size: 38px;
   line-height: 1;
   color: var(--ink);
-}
-
-.academic-rank__hash {
-  display: inline-block;
-  font-family: var(--font-serif);
-  font-size: 17px;
-  line-height: 1;
-  color: var(--brass);
-  transform: translateY(-10px);
 }
 
 .academic-rank__total {

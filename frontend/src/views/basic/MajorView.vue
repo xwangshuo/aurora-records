@@ -1,7 +1,6 @@
 <script setup lang="ts">
 // 专业管理：专业目录查询、在册规模与学业指标统计、新增、编辑、删除
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { Files, Medal, Plus, Refresh, Search, Star, Ticket, UserFilled } from '@element-plus/icons-vue'
 import { dashboardApi, majorApi } from '@/api'
@@ -345,30 +344,9 @@ async function handleDelete(row: Major): Promise<void> {
   }
 }
 
-/** 全局搜索深链：路由 query.keyword 作为搜索关键词过滤专业列表 */
-const route = useRoute()
-
-/** 安全读取路由 query：兼容 string | string[] | 空值 */
-function extractQuery(source: unknown): string {
-  if (Array.isArray(source)) return typeof source[0] === 'string' ? source[0] : ''
-  return typeof source === 'string' ? source : ''
-}
-
-function applyMajorLink(): void {
-  const keyword = extractQuery(route.query.keyword)
-  if (keyword && keyword !== query.keyword) {
-    query.keyword = keyword
-    query.page = 1
-    loadData()
-  }
-}
-
-watch(() => route.query.keyword, () => applyMajorLink())
-
 onMounted(() => {
   loadData()
   loadDirectory()
-  applyMajorLink()
 })
 </script>
 
