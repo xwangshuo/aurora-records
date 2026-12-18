@@ -9,10 +9,10 @@ public class Student
     [SugarColumn(ColumnName = "Sno", IsPrimaryKey = true, Length = 16)]
     public string Sno { get; set; } = string.Empty;
 
-    [SugarColumn(ColumnName = "Name", Length = 50)]
+    [SugarColumn(ColumnName = "Name", Length = 10)]
     public string Name { get; set; } = string.Empty;
 
-    [SugarColumn(ColumnName = "Gender", Length = 10, IsNullable = true)]
+    [SugarColumn(ColumnName = "Gender", Length = 2, IsNullable = true)]
     public string? Gender { get; set; }
 
     [SugarColumn(ColumnName = "Birthday", IsNullable = true)]
