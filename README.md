@@ -139,7 +139,7 @@ npm run dev
 - **成绩管理**：教师按课程录入/修改 0–100 分成绩，批量保存；课程平均分/及格率/最高最低分统计
 - **花名册闭环**：按课程导出 xlsx 花名册（含未出分学生模板），填写后导入并逐行返回处理结果
 - **成绩单**：学生查看 GPA、平均分、已获学分与排名，支持打印、导出 Word / Excel（OpenXML，无需安装 Office）
-- **实时通知**：教师发布成绩后，对应学生页面即时弹出「成绩已发布」提醒（SignalR）
+- **实时通知**：教师发布成绩后，对应学生页面即时弹出「成绩已发布」提醒，并写入顶栏铃铛的站内消息中心（未读数字角标、消息面板，支持全部已读 / 单条删除 / 清空，按账号存在浏览器本地；SignalR）
 - **界面与动效**：极光天幕 + 玻璃卡 + 紫蓝渐变主色 + 极光图表主题；环境层 / 进入层 / 交互层三层动效，支持 `prefers-reduced-motion`（详见 `docs/设计规范.md`）
 - **高效操作**：`Ctrl+K` 全局命令面板、侧栏分组导航、面包屑、成绩单直接打印
 - **用户与角色**：教师、管理员账号管理（新增/编辑/重置密码/停用/删除），角色授权（管理员 / 教师 / 学生）
@@ -172,7 +172,7 @@ python scripts/smoke_api.py
 
 ```bash
 npm run type-check   # vue-tsc --noEmit，退出码 0
-npm run build        # 2314 模块；主包 gzip 289.30 kB、Dashboard 分包 gzip 189.00 kB
+npm run build        # 2315 模块；主包 gzip 291.82 kB、Dashboard 分包 gzip 189.00 kB
 ```
 
 ## 与课程知识点的对应
@@ -194,7 +194,7 @@ npm run build        # 2314 模块；主包 gzip 289.30 kB、Dashboard 分包 gz
 - **课程归属**：`Course` 表没有 TeacherID，教师可录入任意课程成绩（示例系统的既有设计）；若课程要求“任课教师只能录自己的课”，需为课程增加任课教师关系并在 `MarkController` 中校验。
 - **均分口径**：看板、学生画像与导出文件的“平均分”是按已出分课程门次的算术平均（2026-12-18 已把导出文档中的“加权平均分”统一改为“平均分”）；GPA 才是学分加权（`GpaCalculator`）。
 - **演示账号**：登录页保留 admin / 1001 / 2026001 三个演示入口，便于答辩演示；初始密码规则统一（`学号@123` / `工号@123`），未做首登强制改密与登录失败限流；生产部署应移除演示入口数组并收紧策略。
-- **前端体积**：Element Plus 全量注册 + ECharts 按需引入后，主包 gzip 289.30 kB、Dashboard 分包 gzip 189.00 kB（构建提示部分分块超过 500 kB）；已移除从未接入的 `unplugin-auto-import` / `unplugin-vue-components` 依赖，进一步优化可真正接入按需注册。
+- **前端体积**：Element Plus 全量注册 + ECharts 按需引入后，主包 gzip 291.82 kB、Dashboard 分包 gzip 189.00 kB（构建提示部分分块超过 500 kB）；已移除从未接入的 `unplugin-auto-import` / `unplugin-vue-components` 依赖，进一步优化可真正接入按需注册。
 - **软件说明书**：`docs/软件说明书.docx` / `.pdf` 已由 `scripts/gen_manual.py` 按最新代码与 2026-12-18 实拍截图（`docs/screenshots/v7-aurora/`）重新生成；若后续再改代码，请先重拍截图（`node scripts/capture_screenshots.mjs`）再重跑生成脚本，并用 Word 更新目录域后导出 PDF，保持文档与代码一致。
 
 > 说明：示例系统使用单工程 `StudentScore.Api` + 服务直接操作 SqlSugar；本项目按课程要求拆分为四个工程，
