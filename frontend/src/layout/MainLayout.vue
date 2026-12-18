@@ -5,6 +5,7 @@ import {
   ArrowDown,
   ArrowRight,
   Bell,
+  Close,
   Expand,
   Fold,
   Search,
@@ -13,10 +14,12 @@ import {
 import { ElMessage } from 'element-plus'
 import { menuGroups, type MenuGroup, type MenuItem } from '../router'
 import { useUserStore } from '../stores/user'
+import { useNotificationStore, type AppNotification } from '../stores/notifications'
 
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
+const notificationStore = useNotificationStore()
 
 const SIDEBAR_KEY = 'srm-sidebar-collapsed'
 
@@ -26,6 +29,7 @@ const commandOpen = ref(false)
 const commandQuery = ref('')
 const commandIndex = ref(0)
 const commandInput = ref<{ focus: () => void } | null>(null)
+const noticeOpen = ref(false)
 
 const navGroups = computed<MenuGroup[]>(() =>
   menuGroups
@@ -125,6 +129,41 @@ function handleLogout() {
   userStore.logout()
   ElMessage.success('已退出登录')
   router.replace('/login')
+}
+
+const noticeAria = computed(() =>
+  notificationStore.unreadCount > 0
+    ? `消息通知，${notificationStore.unreadCount} 条未读`
+    : '消息通知，暂无未读',
+)
+
+const noticeEmptyHint = computed(() =>
+  userStore.isStudent
+    ? '教师发布成绩后，提醒会第一时间出现在这里'
+    : '暂无新提醒，有消息时会第一时间出现在这里',
+)
+
+function formatNoticeTime(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  const diff = Date.now() - date.getTime()
+  if (diff < 0 && diff > -60_000) return '刚刚'
+  if (diff >= 0 && diff < 60_000) return '刚刚'
+  if (diff >= 0 && diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前`
+  const now = new Date()
+  const hhmm = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+  if (date.toDateString() === now.toDateString()) return `今天 ${hhmm}`
+  const md = `${date.getMonth() + 1} 月 ${date.getDate()} 日`
+  return date.getFullYear() === now.getFullYear() ? `${md} ${hhmm}` : `${date.getFullYear()} 年 ${md}`
+}
+
+function openNotice(item: AppNotification) {
+  notificationStore.markRead(item.id)
+  noticeOpen.value = false
+  // 成绩发布类消息直达成绩单页面（仅学生可见），其余保持当前页
+  if (item.courseId && userStore.isStudent && route.path !== '/score/transcript') {
+    void router.push('/score/transcript')
+  }
 }
 
 function handleShortcut(event: KeyboardEvent) {
@@ -263,10 +302,90 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 
         <div class="topbar__right">
           <span class="topbar__date">{{ today }}</span>
-          <button class="topbar__icon-btn topbar__bell" type="button" aria-label="消息通知" @click="openCommand">
-            <el-icon><Bell /></el-icon>
-            <span class="topbar__bell-dot"></span>
-          </button>
+          <el-popover
+            v-model:visible="noticeOpen"
+            trigger="click"
+            placement="bottom-end"
+            :width="368"
+            :offset="12"
+            :show-arrow="false"
+            popper-class="notice-popover"
+          >
+            <template #reference>
+              <button
+                class="topbar__icon-btn topbar__bell"
+                type="button"
+                :aria-label="noticeAria"
+                :aria-expanded="noticeOpen"
+              >
+                <el-icon><Bell /></el-icon>
+                <span v-if="notificationStore.unreadCount > 0" class="topbar__bell-badge">
+                  {{ notificationStore.unreadCount > 99 ? '99+' : notificationStore.unreadCount }}
+                </span>
+              </button>
+            </template>
+
+            <div class="notice-panel" role="dialog" aria-label="消息通知">
+              <header class="notice-panel__head">
+                <div class="notice-panel__heading">
+                  <strong>消息通知</strong>
+                  <span v-if="notificationStore.unreadCount > 0">
+                    {{ notificationStore.unreadCount }} 条未读
+                  </span>
+                </div>
+                <button
+                  v-if="notificationStore.unreadCount > 0"
+                  type="button"
+                  class="notice-panel__action"
+                  @click="notificationStore.markAllRead()"
+                >
+                  全部已读
+                </button>
+              </header>
+
+              <ul v-if="notificationStore.items.length > 0" class="notice-panel__list">
+                <li
+                  v-for="item in notificationStore.items"
+                  :key="item.id"
+                  class="notice-panel__item"
+                  :class="{ 'is-unread': !item.read }"
+                >
+                  <button type="button" class="notice-panel__main" @click="openNotice(item)">
+                    <span class="notice-panel__dot" aria-hidden="true"></span>
+                    <span class="notice-panel__copy">
+                      <span class="notice-panel__title">{{ item.title }}</span>
+                      <span class="notice-panel__message">{{ item.message }}</span>
+                      <span class="notice-panel__time">{{ formatNoticeTime(item.time) }}</span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    class="notice-panel__dismiss"
+                    aria-label="删除这条通知"
+                    title="删除"
+                    @click="notificationStore.remove(item.id)"
+                  >
+                    <el-icon><Close /></el-icon>
+                  </button>
+                </li>
+              </ul>
+
+              <div v-else class="notice-panel__empty">
+                <span class="notice-panel__empty-icon" aria-hidden="true">
+                  <el-icon><Bell /></el-icon>
+                </span>
+                <p>暂无消息通知</p>
+                <span>{{ noticeEmptyHint }}</span>
+              </div>
+
+              <footer v-if="notificationStore.items.length > 0" class="notice-panel__foot">
+                <span>共 {{ notificationStore.items.length }} 条消息</span>
+                <button type="button" class="notice-panel__action" @click="notificationStore.clearAll()">
+                  清空全部
+                </button>
+              </footer>
+            </div>
+          </el-popover>
           <el-dropdown trigger="click" popper-class="user-menu">
             <button class="user-chip" type="button">
               <span class="user-chip__avatar">{{ initials }}</span>
@@ -869,15 +988,25 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
   display: none;
 }
 
-.topbar__bell-dot {
+.topbar__bell-badge {
   position: absolute;
-  top: 8px;
-  right: 9px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #f43f5e;
+  top: -3px;
+  right: -3px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
   border: 1.5px solid #ffffff;
+  background: linear-gradient(135deg, #fb7185 0%, #f43f5e 100%);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  box-shadow: 0 4px 10px -4px rgba(244, 63, 94, 0.65);
+  pointer-events: none;
 }
 
 .search-pill {
@@ -1236,5 +1365,222 @@ onUnmounted(() => window.removeEventListener('keydown', handleShortcut))
 .user-menu .el-dropdown-menu__item,
 .rail-user-menu .el-dropdown-menu__item {
   min-width: 168px;
+}
+
+/* 顶部铃铛消息面板（el-popover 挂在 body 下，需全局样式） */
+.notice-popover.el-popover.el-popper {
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--glass-border);
+  border-radius: 20px;
+  background: linear-gradient(158deg, rgba(255, 255, 255, 0.97) 0%, rgba(255, 255, 255, 0.9) 100%);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: 0 24px 60px -26px rgba(40, 46, 110, 0.5), 0 2px 8px rgba(40, 46, 110, 0.06);
+}
+
+.notice-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: 460px;
+}
+
+.notice-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 16px 12px 18px;
+  border-bottom: 1px solid rgba(60, 70, 140, 0.08);
+}
+
+.notice-panel__heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.notice-panel__heading strong {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: 0.02em;
+}
+
+.notice-panel__heading span {
+  font-size: 12px;
+  color: var(--jade);
+  white-space: nowrap;
+}
+
+.notice-panel__action {
+  flex-shrink: 0;
+  border: 0;
+  background: transparent;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--jade);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.notice-panel__action:hover {
+  background: var(--jade-soft);
+  color: var(--jade-strong);
+}
+
+.notice-panel__list {
+  flex: 1;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.notice-panel__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  border-radius: 14px;
+  transition: background-color 0.16s ease;
+}
+
+.notice-panel__item:hover {
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.notice-panel__item.is-unread {
+  background: rgba(91, 91, 240, 0.06);
+}
+
+.notice-panel__item.is-unread:hover {
+  background: rgba(91, 91, 240, 0.1);
+}
+
+.notice-panel__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 8px 10px 10px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+
+.notice-panel__dot {
+  width: 7px;
+  height: 7px;
+  margin-top: 5px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.notice-panel__item.is-unread .notice-panel__dot {
+  background: #f43f5e;
+  box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.12);
+}
+
+.notice-panel__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.notice-panel__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.notice-panel__message {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+  word-break: break-word;
+}
+
+.notice-panel__time {
+  font-size: 11.5px;
+  color: var(--ink-4);
+}
+
+.notice-panel__dismiss {
+  flex-shrink: 0;
+  margin-top: 5px;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-4);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+}
+
+.notice-panel__item:hover .notice-panel__dismiss,
+.notice-panel__dismiss:focus-visible {
+  opacity: 1;
+}
+
+.notice-panel__dismiss:hover {
+  background: var(--seal-soft);
+  color: var(--seal);
+}
+
+.notice-panel__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 32px 24px 34px;
+  text-align: center;
+}
+
+.notice-panel__empty-icon {
+  width: 44px;
+  height: 44px;
+  margin-bottom: 4px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--jade-soft);
+  color: var(--jade);
+  font-size: 20px;
+}
+
+.notice-panel__empty p {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.notice-panel__empty > span:last-child {
+  font-size: 12px;
+  color: var(--ink-4);
+}
+
+.notice-panel__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px 10px 18px;
+  border-top: 1px solid rgba(60, 70, 140, 0.08);
+  font-size: 12px;
+  color: var(--ink-4);
 }
 </style>
