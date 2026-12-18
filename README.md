@@ -5,9 +5,9 @@
 - 后端：ASP.NET Core `net10.0` + SqlSugarCore + JWT + SignalR + OpenXML
 - 前端：Vue 3 + TypeScript + Vite + Element Plus + Pinia + ECharts + Axios
 - 数据库：SQL Server（开发环境使用 LocalDB）
-- 界面：统一的「学籍档案 / 学术账簿」视觉体系，设计约定见 [`docs/设计规范.md`](docs/设计规范.md)
+- 界面：按课程 UI 设计图（`成绩管理系统UI设计图` 01–09）实现的「极光玻璃 / Aurora Glass」视觉体系与三层极光动效，设计约定见 [`docs/设计规范.md`](docs/设计规范.md)
 
-完整设计说明、界面截图、开发过程与测试记录见 [`docs/软件说明书.docx`](docs/软件说明书.docx)。
+完整设计说明、界面截图、开发过程与测试记录见 [`docs/软件说明书.docx`](docs/软件说明书.docx)（PDF 同目录）；收尾阶段的 AI 协作提示词原文见 [`docs/AI协作提示词原文.md`](docs/AI协作提示词原文.md)。
 
 ## 目录结构
 
@@ -16,38 +16,47 @@
 ├─ backend/
 │  ├─ StudentScore.slnx
 │  ├─ src/
-│  │  ├─ StudentScore.Domain/          # 实体、值对象规则、聚合读模型、仓储接口
+│  │  ├─ StudentScore.Domain/          # 实体、领域规则、聚合读模型、仓储接口、PasswordHasher（PBKDF2）
 │  │  ├─ StudentScore.Application/     # DTO、应用服务、用例编排、抽象（当前用户/导出/通知）
 │  │  ├─ StudentScore.Infrastructure/  # SqlSugar 仓储实现、JWT、OpenXML 导出、SignalR 通知
 │  │  └─ StudentScore.Api/             # 控制器、统一响应、异常中间件、Hub、依赖注入
 │  └─ tests/
-│     ├─ StudentScore.Domain.Tests/       # 54 个领域单元测试
-│     └─ StudentScore.Application.Tests/  # 63 个应用服务单元测试
+│     ├─ StudentScore.Domain.Tests/       # 64 个领域单元测试
+│     └─ StudentScore.Application.Tests/  # 66 个应用服务单元测试
 ├─ database/
-│  ├─ 01_create_database.sql           # 建库建表、索引、外键、扩展属性
-│  ├─ 02_init_data.sql                 # 演示数据（4 专业 / 7 课程 / 120 学生 / 626 条选课）
-│  └─ 03_course_schedule.sql           # 课程表演示排课（13 个上课时段，1-16 周）
+│  ├─ 01_create_database.sql           # 建库建表、索引、外键、扩展属性（Users.Password 为 nvarchar(200)，存 PBKDF2 哈希）
+│  ├─ 02_init_data.sql                 # 演示数据（4 专业 / 7 课程 / 120 学生 / 626 条选课；124 个账号密码列为 PBKDF2 哈希）
+│  ├─ 03_course_schedule.sql           # 课程表演示排课（13 个上课时段）+ IX_CourseSchedule_Course 索引
+│  └─ crebas.sql                       # 历史基线（2026-10-04 PowerDesigner 导出，仅 7 表），仅供对照，勿直接执行
 ├─ frontend/                           # Vue3 前端（开发端口 4000）
 ├─ scripts/
-│  ├─ gen_init_data.py                 # 演示数据生成脚本（可重新生成 02 脚本）
-│  ├─ gen_manual.py                    # 软件说明书生成脚本（再导出 PDF）
-│  ├─ capture_screenshots.mjs          # 界面截图脚本（1440×900 实拍 17 张，写入 docs/screenshots/v3）
+│  ├─ start-dev.ps1                    # Windows 一键启动脚本（环境自检 / 自动建库 / 拉起前后端 / 日志入 logs/）
+│  ├─ gen_init_data.py                 # 演示数据生成脚本（可重新生成 02 脚本，密码写 PBKDF2 哈希）
+│  ├─ gen_manual.py                    # 软件说明书生成脚本（再用 Word 更新目录域并导出 PDF）
+│  ├─ capture_screenshots.mjs          # 界面截图脚本（1440×900 实拍 17 张，默认写入 docs/screenshots/v7-aurora）
+│  ├─ capture_motion_frames.mjs        # 极光动效证据脚本（正常 / 减少动效两套场景，写入 docs/screenshots/v6-motion）
 │  └─ smoke_api.py                     # 接口冒烟脚本（后端启动后运行，可重复执行）
-├─ .vscode/                            # 一键启动 / 构建 / 测试任务（launch.json、tasks.json）
+├─ 一键启动.bat                        # 双击入口：调用 scripts/start-dev.ps1
+├─ .vscode/                            # 调试 / 构建 / 测试任务（launch.json、tasks.json）
 └─ docs/
-   ├─ 软件说明书.docx                   # 课程提交用说明书（含截图与开发过程）
-   ├─ 软件说明书.pdf                    # 同一文档的 PDF 版本（便于直接阅读）
-   ├─ screenshots/                      # 最初版界面截图（旧版，保留）
-   ├─ screenshots/v2/                   # 12-11 遗留截图（实测为 500×320 裁切，已弃用，勿用于提交）
-   ├─ screenshots/v3/                   # 2026-12-18 实拍 17 张 1440×900 截图（说明书第 7 章引用）
-   └─ 验证记录/                          # 单元测试与接口冒烟脚本的实跑输出
+   ├─ 软件说明书.docx / .pdf           # 课程提交用说明书（含截图与开发过程，2026-12-18 版）
+   ├─ 设计规范.md                      # 极光玻璃界面与动效规范（按现行 main.css / auroraChart.ts 重写）
+   ├─ AI协作提示词原文.md              # 2026-12-18 收尾阶段发给 AI 的提示词原文（作业目录上一级文件的原文照录）
+   ├─ screenshots/                     # 最初版界面截图（旧版，保留）
+   ├─ screenshots/v2/                  # 12-11 遗留截图（实测为 500×320 裁切，已弃用，勿用于提交）
+   ├─ screenshots/v3/                  # 12-18 上午 17 张（旧「学籍档案」风格，历史版本，已被 v7 取代）
+   ├─ screenshots/v4-aurora/           # 12-18 极光玻璃第一版 17 张（历史版本）
+   ├─ screenshots/v5-aurora/           # 12-18 极光玻璃深化版 17 张（历史版本）
+   ├─ screenshots/v6-motion/           # 12-18 极光动效证据：17 张静态图 + motion-report.json + frames/（13 帧）+ reduced/（2 张）
+   ├─ screenshots/v7-aurora/           # 12-18 最终实拍 17 张 1440×900（说明书第 7 章引用）
+   └─ 验证记录/                         # 单元测试（130 例）与接口冒烟（40 项断言）的实跑输出
 ```
 
 ## 快速开始
 
 ### 0. Windows 一键启动（推荐）
 
-在项目根目录双击 **`一键启动.bat`** 即可。脚本会自动完成以下检查与启动：
+在项目根目录双击 **`一键启动.bat`** 即可（等价于 `powershell -ExecutionPolicy Bypass -File scripts/start-dev.ps1`）。脚本会自动完成以下检查与启动：
 
 1. 检查 .NET 10、Node.js/npm、LocalDB 与 `sqlcmd`；
 2. 首次运行且 `StudentDB` 不存在时，自动执行 `database` 下的三个 SQL 脚本；
@@ -61,13 +70,13 @@
 .\scripts\start-dev.ps1 -InitDatabase -Force
 ```
 
-只检查环境、数据库和端口而不启动服务：
+只检查环境、数据库和端口而不启动服务（可安全重复执行）：
 
 ```powershell
 .\scripts\start-dev.ps1 -CheckOnly
 ```
 
-停止系统时，关闭标题为“学生成绩系统”的两个 PowerShell 服务窗口即可；启动日志写入 `logs/` 目录。
+停止系统时，关闭标题为“学生成绩系统”的两个 PowerShell 服务窗口即可；启动日志按时间戳写入 `logs/` 目录（`backend-*.log` / `frontend-*.log`，已加入 `.gitignore`）。
 
 ### 1. 初始化数据库
 
@@ -82,7 +91,7 @@ sqlcmd -S "(localdb)\MSSQLLocalDB" -E -C -f 65001 -b -i database/03_course_sched
 如使用完整版 SQL Server，把三条命令中的 `-S "(localdb)\MSSQLLocalDB"` 换成自己的实例名（如 `-S .`），并同步修改
 `backend/src/StudentScore.Api/appsettings.json` 中的连接串。`-f 65001` 用于正确读取 UTF-8 中文脚本。
 三条命令执行完毕后，`StudentDB` 中应有 9 张表（含课程表 `CourseSchedule`）、4 个专业、7 门课程、
-120 名学生、626 条选课记录与 13 条排课记录。
+120 名学生、626 条选课记录、13 条排课记录；`Users` 表 124 行账号的 `Password` 列均为 `PBKDF2$100000$…` 格式的加盐哈希。
 
 ### 2. 启动后端
 
@@ -94,6 +103,7 @@ dotnet run --project src/StudentScore.Api
 
 监听 `http://localhost:5000`，REST 接口统一使用 `/api` 前缀，响应体为 `{ code, message, data }`。
 数据库连接串、JWT 参数均在 `appsettings.json` 的 `ConnectionStrings:Default` 与 `Jwt` 节中配置。
+CORS 默认仅放行前端开发地址 `http://localhost:4000` 与 `http://127.0.0.1:4000`（见 `Program.cs`，生产部署需按域名补充）。
 
 ### 3. 启动前端
 
@@ -117,17 +127,20 @@ npm run dev
 | 教师 | `1001` / `1002` / `1003` | `工号@123` | 录入任意课程成绩 |
 | 学生 | `2026001` 起 | `学号@123` | 选课、查看成绩单、导出 Word/Excel |
 
+> 密码在数据库中以 PBKDF2（HMAC-SHA256，10 万次迭代 + 16 字节随机盐）哈希存储，登录时由 `PasswordHasher.Verify` 校验；以上为演示初始密码。
+
 ## 功能清单
 
 - **角色化工作台**：管理员看全校态势，教师看出分进度与待办，学生看学分/GPA/成绩分布；支持一键刷新与数据时间戳
-- **基础信息**：专业、课程、学生（含账号联动创建/重置密码/级联删除）的增删改查与分页检索
+- **基础信息**：专业、课程、学生（含账号联动创建/重置密码/级联删除，转专业时清理旧专业无成绩计划记录）的增删改查与分页检索
 - **学业画像**：按学生聚合已出分课程、分数段、挂科与培养计划完成度，学生本人与管理员均可查看
 - **人才培养**：培养计划维护（为专业批量建立应修课程，同时为全体学生建档）、学生选课与退选
 - **课程表**：周课表视图（周一至周日 × 1–12 节，自动并排重叠时段、今日高亮、逐段悬浮详情）；学生看本人已选课程，教师/管理员看全校排课；管理员可在课程管理里按课程增删排课
 - **成绩管理**：教师按课程录入/修改 0–100 分成绩，批量保存；课程平均分/及格率/最高最低分统计
 - **花名册闭环**：按课程导出 xlsx 花名册（含未出分学生模板），填写后导入并逐行返回处理结果
-- **成绩单**：学生查看 GPA、加权平均分、已获学分与排名，支持打印、导出 Word / Excel（OpenXML，无需安装 Office）
+- **成绩单**：学生查看 GPA、平均分、已获学分与排名，支持打印、导出 Word / Excel（OpenXML，无需安装 Office）
 - **实时通知**：教师发布成绩后，对应学生页面即时弹出「成绩已发布」提醒（SignalR）
+- **界面与动效**：极光天幕 + 玻璃卡 + 紫蓝渐变主色 + 极光图表主题；环境层 / 进入层 / 交互层三层动效，支持 `prefers-reduced-motion`（详见 `docs/设计规范.md`）
 - **高效操作**：`Ctrl+K` 全局命令面板、侧栏分组导航、面包屑、成绩单直接打印
 - **用户与角色**：教师、管理员账号管理（新增/编辑/重置密码/停用/删除），角色授权（管理员 / 教师 / 学生）
 
@@ -138,13 +151,10 @@ cd backend
 dotnet test StudentScore.slnx
 ```
 
-当前共 117 个单元测试全部通过（2026-12-18 实跑，`docs/验证记录/单元测试运行记录.txt`）：
+当前共 130 个单元测试全部通过（2026-12-18 复审修复后实跑，`docs/验证记录/单元测试运行记录.txt`）：
 
-- `StudentScore.Domain.Tests`（54 个）：GPA 计算口径、成绩区间与绩点换算、编号生成规则（含 JS 安全整数约束）、学业状态判定
-- `StudentScore.Application.Tests`（63 个）：登录认证（9）、分页参数（9）、课表服务（23）、花名册服务（8）、课程统计（7）、学业画像（7）
-
-接口联调另验证了：登录与角色越权（401/403）、成绩录入、成绩单导出（docx 2088 B / xlsx 3058 B）、
-SignalR 握手与消息投递（教师保存成绩 → 学生端收到 `scorePublished`）。
+- `StudentScore.Domain.Tests`（64 个）：GPA 计算口径（6）、成绩区间与绩点换算（15）、学业状态判定（19）、编号生成规则（14，含 JS 安全整数约束）、密码 PBKDF2 哈希（10，5 个 Fact + 1 个 Theory×5）
+- `StudentScore.Application.Tests`（66 个）：登录认证与改密（9，按哈希断言）、分页参数（9）、课表服务（23）、花名册服务（8）、课程统计（7）、学业画像（7）、学生服务转专业清理（3）
 
 接口冒烟脚本覆盖登录、越权（401/403）、课程表、成绩保存与查询、成绩单导出（docx/xlsx）、学业画像、
 课程统计、花名册导出/导入等真实链路，运行前请先初始化数据库并启动后端（`http://localhost:5000`）：
@@ -154,28 +164,38 @@ python scripts/smoke_api.py
 ```
 
 脚本每次运行前会清理同名残留测试数据，结束时自动删除本次创建的测试课程与测试学生，可重复执行。
-2026-12-18 两轮实跑均为 40/40（退出码 0），完整输出见 `docs/验证记录/接口冒烟运行记录.txt`。
+2026-12-18 复审修复后连续两轮实跑均为 40/40（退出码 0），其中成绩单导出 docx 2176 字节、xlsx 3192 字节、
+花名册导出 4251 字节；完整输出见 `docs/验证记录/接口冒烟运行记录.txt`。
+另在 12-08 手工联调中验证过 SignalR 链路（教师保存成绩 → 学生端 1 秒内收到 `scorePublished`）。
+
+前端检查（`cd frontend`）：
+
+```bash
+npm run type-check   # vue-tsc --noEmit，退出码 0
+npm run build        # 2314 模块；主包 gzip 289.30 kB、Dashboard 分包 gzip 189.00 kB
+```
 
 ## 与课程知识点的对应
 
 | 课程内容 | 本项目落地 |
 | --- | --- |
-| 分层架构与依赖倒置 | Domain ← Application ← Infrastructure/Api；仓储接口在 Domain，实现只在 Infrastructure |
-| Repository 五原则 | 只为聚合根建仓储；接口不出现 SqlSugar 类型；仓储不写业务；业务异常在服务层抛出 |
+| 分层架构与依赖倒置 | Api → Application → Domain；Infrastructure 实现 Domain 仓储接口（并引用 Application 复用工作单元 / 导出 / 通知抽象），宿主统一装配 |
+| Repository 五原则 | 接口在 Domain、实现在 Infrastructure、签名不含 SqlSugar 类型；业务异常在服务层抛出（排课 / 计划关系独立仓储与集合式 SQL 的折中见说明书 9.3） |
 | O/R Mapping（SqlSugar） | 实体特性映射、参数化查询、`SqlQueryAsync` 聚合读模型、事务共享同一连接 |
-| JWT 鉴权与授权 | 自定义声明 `uid/login/name/role/sno`、`[Authorize(Roles=...)]`、SignalR 查询串令牌 |
-| OpenXML | 成绩单 Word（表格/合并单元格）与 Excel（样式/合并）导出 |
+| JWT 鉴权与授权 | 自定义声明 `uid/login/name/role/sno`、`[Authorize(Roles=...)]`、SignalR 查询串令牌、密码 PBKDF2 哈希、CORS 白名单 |
+| OpenXML | 成绩单 Word（表格/合并单元格）与 Excel（样式/合并）导出文件名清洗；花名册 xlsx 导出与读回 |
 | SignalR 实时通讯 | `NotificationHub` 按学号分组，服务端提交后推送，前端自动重连 |
-| 软件测试 | 测试金字塔：领域纯函数 → 应用服务（内存仓储替身）→ 接口联调 |
-| Git 与工程化 | 分层工程、`.slnx` 解决方案、README、说明书与界面设计规范文档化 |
+| 软件测试 | 测试金字塔：领域纯函数 → 应用服务（内存仓储替身）→ 接口冒烟 |
+| Git 与工程化 | 分层工程、`.slnx` 解决方案、README、设计规范、验证记录、说明书与截图均由脚本生成；main / dev / feat 分支与 v1.0 / v2.0 / v2.1 标签 |
 
 ## 已知取舍与后续改进
 
-- **课程归属**：`Course` 表没有 TeacherID，教师可录入任意课程成绩（README 的既有设计）；若课程要求“任课教师只能录自己的课”，需为课程增加任课教师关系并在 `MarkController` 中校验。
-- **均分口径**：看板与学生画像的“平均分”是按已出分课程门次的算术平均；GPA 才是学分加权（`GpaCalculator`）。界面文案已统一为“平均分”，避免与“加权均分”混淆。
-- **演示账号**：登录页保留 admin / 1001 / 2026001 三个演示入口，便于答辩演示；生产部署应移除该数组或改为环境变量控制。
-- **前端体积**：Element Plus 全量注册 + ECharts 按需引入后，主包 gzip 约 289 kB，Dashboard 分包 gzip 约 195 kB；课程项目可接受，进一步优化可引入 `unplugin-vue-components` 按需注册。
-- **软件说明书**：`docs/软件说明书.docx` / `.pdf` 已由 `scripts/gen_manual.py` 按最新代码与 2026-12-18 实拍截图（`docs/screenshots/v3/`）重新生成；若后续再改代码，请先重拍截图（`node scripts/capture_screenshots.mjs`）再重跑生成脚本，保持文档与代码一致。
+- **领域层与 ORM**：9 个实体类仍带 `[SugarTable]/[SugarColumn]`，`StudentScore.Domain` 引用 SqlSugarCore；规则与仓储接口不依赖 ORM，可脱离数据库测试。后续可改为 Fluent 映射并把映射配置下沉到 Infrastructure。
+- **课程归属**：`Course` 表没有 TeacherID，教师可录入任意课程成绩（示例系统的既有设计）；若课程要求“任课教师只能录自己的课”，需为课程增加任课教师关系并在 `MarkController` 中校验。
+- **均分口径**：看板、学生画像与导出文件的“平均分”是按已出分课程门次的算术平均（2026-12-18 已把导出文档中的“加权平均分”统一改为“平均分”）；GPA 才是学分加权（`GpaCalculator`）。
+- **演示账号**：登录页保留 admin / 1001 / 2026001 三个演示入口，便于答辩演示；初始密码规则统一（`学号@123` / `工号@123`），未做首登强制改密与登录失败限流；生产部署应移除演示入口数组并收紧策略。
+- **前端体积**：Element Plus 全量注册 + ECharts 按需引入后，主包 gzip 289.30 kB、Dashboard 分包 gzip 189.00 kB（构建提示部分分块超过 500 kB）；已移除从未接入的 `unplugin-auto-import` / `unplugin-vue-components` 依赖，进一步优化可真正接入按需注册。
+- **软件说明书**：`docs/软件说明书.docx` / `.pdf` 已由 `scripts/gen_manual.py` 按最新代码与 2026-12-18 实拍截图（`docs/screenshots/v7-aurora/`）重新生成；若后续再改代码，请先重拍截图（`node scripts/capture_screenshots.mjs`）再重跑生成脚本，并用 Word 更新目录域后导出 PDF，保持文档与代码一致。
 
 > 说明：示例系统使用单工程 `StudentScore.Api` + 服务直接操作 SqlSugar；本项目按课程要求拆分为四个工程，
 > 并把「培养计划」从 `Mark` 表的隐式约定改为显式的 `MajorCourse` 关系表，使计划维护、选课加选与成绩录入三者语义清晰。
